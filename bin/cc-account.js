@@ -20,6 +20,8 @@ import {
   laneTokens,
   listConnectors,
   parseConnection,
+  servedByCopies,
+  syncClaudeAiConnectors,
 } from '../src/connectors.js';
 import {
   accountsWithExpiry,
@@ -301,6 +303,24 @@ const readStdin = async () => {
 };
 
 /**
+ * Turn off the claude.ai connectors a connected copy now serves, and back on those none serves any
+ * more, then say which. Connecting has already happened: a settings file that cannot be read stops
+ * only this step, and says so.
+ */
+function syncClaudeAi({ quiet = false } = {}) {
+  try {
+    const { off, on } = syncClaudeAiConnectors(paths);
+    if (quiet) return;
+    const served = servedByCopies(paths);
+    for (const server of off) console.log(`Turned off '${server}' in every session, served by ${served[server].join(', ')}.`);
+    for (const server of on) console.log(`Turned '${server}' back on: no connected copy serves it any more.`);
+    if (off.length + on.length > 0) console.log('New sessions see the change; in a running one, run /mcp.');
+  } catch (error) {
+    if (!quiet) console.error(`claude.ai connectors were left as they were: ${error.message}`);
+  }
+}
+
+/**
  * What a starting session is told about the connectors cc-account connected, so it knows them by
  * name and uses them before Claude Code's own Claude in Chrome; null when none are connected.
  */
@@ -389,6 +409,7 @@ try {
     console.log(`Removed '${name}'${email ? `  (${email})` : ''}`);
     if (detached.length > 0) console.log(`Disconnected ${detached.join(', ')}. In a running session, run /mcp.`);
     reportRotation(rotation, name);
+    syncClaudeAi();
     break;
   }
 
@@ -518,16 +539,25 @@ try {
     const all = [];
     for (const account of names) all.push(await listConnectors(paths, account, { refresh: flags.has('--refresh') }));
     if (flags.has('--json')) {
+      if (flags.has('--refresh')) syncClaudeAi({ quiet: true });
       console.log(JSON.stringify(all));
       break;
     }
     for (const { name: account, lane, connectors } of all) {
       console.log(`${account}  ${lane ? `lane ${lane.email}${goodUntil(lane.expiresAt)}` : 'no lane yet: cc-account lane ' + account}`);
       for (const connector of connectors) {
-        const state = connector.attached ? 'connected' : connector.needsLogin ? 'needs its own sign-in' : '';
+        const servedBy = connector.attached ? [] : (connector.servedBy ?? []);
+        const state = connector.attached
+          ? 'connected'
+          : connector.needsLogin
+            ? 'needs its own sign-in'
+            : servedBy.length > 0
+              ? `served by ${servedBy.join(', ')}`
+              : '';
         console.log(`  ${connector.attached ? '*' : ' '} ${connector.attachedAs.padEnd(34)} ${connector.label}${state ? `  (${state})` : ''}`);
       }
     }
+    if (flags.has('--refresh')) syncClaudeAi();
     break;
   }
 
@@ -548,6 +578,7 @@ try {
     if (result.connector.kind === 'chrome' && builtInChromeOn(paths)) {
       console.log("Claude Code's own Claude in Chrome is on too: turn it off from /chrome to keep one browser.");
     }
+    syncClaudeAi();
     break;
   }
 
@@ -555,6 +586,7 @@ try {
     if (!name) die('Usage: cc-account disconnect <connector>-<name>, as in: cc-account disconnect gmail-work');
     const { name: account, wanted } = parseConnection(paths, name);
     console.log(`Disconnected '${detachConnector(paths, account, wanted)}'. In a running session, run /mcp.`);
+    syncClaudeAi();
     break;
   }
 

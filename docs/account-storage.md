@@ -45,6 +45,7 @@ rest lives in `~/.claude`.
     meta.json            email, plan, authMethod, savedAt, browser
     connectors.json      cached list of the account's claude.ai connectors
     lane/                a second login of the account, once a connector is attached
+  claude-ai-off.json     the claude.ai connectors cc-account turned off, served by a copy
 ```
 
 `meta.json` is the index. The active account is the one whose email matches
@@ -103,6 +104,8 @@ What it touches:
 | `<name>/lane/` | Written by Claude Code's own login and token renewal; cc-account never writes a token into it |
 | `<name>/connectors.json` | The account's claude.ai connectors, cached by `connectors --refresh` and `connect` |
 | `~/.claude.json` → `mcpServers` | One user-scope entry per connected connector, named `<connector>-<name>`, written and removed only through `claude mcp add-json` and `claude mcp remove`. Other entries stay untouched |
+| `~/.claude/settings.json` → `deniedMcpServers` | One `{ "serverName": "claude.ai <connector>" }` entry per claude.ai connector a connected copy serves, so a session sees each service once. Every other setting and entry stays untouched, and a file that does not parse is left as it is |
+| `claude-ai-off.json` | The entries above that cc-account added: the only ones it ever takes out again |
 
 `disconnect` removes one entry. `remove <name>` disconnects every connector of the account and
 deletes its lane along with the snapshot.

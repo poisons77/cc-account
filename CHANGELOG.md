@@ -4,6 +4,17 @@ Every release since 0.4.0 is also on [GitHub Releases](https://github.com/poison
 and every release on npm as [`cc-account`](https://www.npmjs.com/package/cc-account). The plugin
 carries the same version: `/plugin update cc-account` to get it.
 
+## Unreleased
+
+**Added**
+
+- Each connector service appears once in a session. When a connected copy such as `gmail-work`
+  reaches the same service as one of the live account's claude.ai connectors, `connect` turns that
+  claude.ai connector off in every session through Claude Code's `deniedMcpServers` setting, and
+  `disconnect` turns it back on when no copy reaches it any more. The same service under two names,
+  such as one Goematic added to two accounts, is recognised by its address. `connectors` shows which
+  copy serves a connector that is not connected itself.
+
 ## 0.8.2 - 2026-11-27
 
 **Fixed**

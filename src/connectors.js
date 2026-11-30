@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { accountDir, listAccounts, requireSnapshot, runClaude } from './accounts.js';
 import { accessToken } from './credentials.js';
-import { readJsonOr, writeJsonAtomic } from './jsonFile.js';
+import { readJsonIfPresent, readJsonOr, writeJsonAtomic } from './jsonFile.js';
 import { ensureLane, laneBlob, laneDir, laneHeaders, lanePaths, laneStatus, refuseUnsafeName } from './lanes.js';
 import { confinedTo } from './paths.js';
 
@@ -85,7 +85,7 @@ async function fetchClaudeConnectors(paths, name) {
   const listed = (await response.json())?.data ?? [];
   const servers = listed
     .filter((server) => typeof server?.id === 'string' && typeof server?.display_name === 'string')
-    .map((server) => ({ id: server.id, label: server.display_name }));
+    .map((server) => ({ id: server.id, label: server.display_name, url: typeof server.url === 'string' ? server.url : null }));
   writeJsonAtomic(cacheFile(paths, name), { fetchedAt: new Date().toISOString(), servers });
   return servers;
 }
@@ -120,8 +120,15 @@ export async function listConnectors(paths, name, { refresh = false } = {}) {
   }
   const blob = laneBlob(paths, name);
   const attached = userServers(paths);
+  const copies = copiesByService(paths);
 
-  const fromClaudeAi = claudeAi.map(({ id, label }) => ({ slug: slugOf(label), label, kind: 'claude-ai', id }));
+  const fromClaudeAi = claudeAi.map((server) => ({
+    slug: slugOf(server.label),
+    label: server.label,
+    kind: 'claude-ai',
+    id: server.id,
+    servedBy: copies.get(serviceOf(server)) ?? [],
+  }));
   // A server the account also has on claude.ai is offered once, from claude.ai: that one needs no
   // sign-in of its own.
   const onClaudeAi = new Set(fromClaudeAi.map((connector) => connector.slug));
@@ -306,6 +313,82 @@ export const connectedServers = (paths) =>
       return name ? [[server, name]] : [];
     }),
   );
+
+/**
+ * The service a claude.ai connector reaches: its address, so the same Goematic or Gmail added on two
+ * accounts reads as one. A list cached before addresses were kept falls back to the connector's id.
+ */
+const serviceOf = ({ id, url }) => url ?? id;
+
+/** The claude.ai connectors every saved account has, from the cached lists: `{ name, id, label, url }`. */
+const cachedClaudeAi = (paths) =>
+  listAccounts(paths).flatMap(({ name }) =>
+    (readJsonOr(cacheFile(paths, name), null)?.servers ?? []).map((server) => ({ url: null, ...server, name })),
+  );
+
+/** The connected copies reaching each service, by service: `Map { url => ['gmail-home', 'gmail-work'] }`. */
+function copiesByService(paths, cached = cachedClaudeAi(paths)) {
+  const copies = new Map();
+  for (const [server, entry] of Object.entries(userServers(paths))) {
+    const name = attachedFor(entry);
+    if (!name || entry.type !== 'http' || typeof entry.url !== 'string') continue;
+    const id = entry.url.startsWith(`${PROXY}/`) ? entry.url.slice(PROXY.length + 1) : null;
+    const service = id ? cached.find((connector) => connector.name === name && connector.id === id) : { url: entry.url };
+    if (!service) continue;
+    const key = serviceOf(service);
+    copies.set(key, [...(copies.get(key) ?? []), server].sort());
+  }
+  return copies;
+}
+
+/**
+ * The claude.ai connectors a session no longer needs, each with the connected copies that reach the
+ * same service: `{ 'claude.ai Gmail': ['gmail-home', 'gmail-work'] }`. Claude Code names the live
+ * account's connectors `claude.ai <display name>`, whichever account is live, so a name is turned
+ * off for every account once one copy reaches its service: copies are connected per login, and an
+ * account whose own login to that service is not connected is served by the copies that are.
+ */
+export function servedByCopies(paths) {
+  const cached = cachedClaudeAi(paths);
+  const copies = copiesByService(paths, cached);
+  return Object.fromEntries(
+    cached.flatMap((connector) => {
+      const by = copies.get(serviceOf(connector));
+      return by ? [[`claude.ai ${connector.label}`, by]] : [];
+    }),
+  );
+}
+
+/** The server name a `deniedMcpServers` entry turns off, when that is all it says. */
+const deniedName = (entry) =>
+  entry && typeof entry.serverName === 'string' && Object.keys(entry).length === 1 ? entry.serverName : null;
+
+/**
+ * Keep Claude Code's `deniedMcpServers`, in its user settings, turning off exactly the claude.ai
+ * connectors `servedByCopies` names, so a session sees each service once. Only the entries
+ * cc-account added, recorded in `paths.claudeAiOff`, are ever taken out; the person's own entries and
+ * every other setting are left as they are, and a settings file that does not parse is not written.
+ * Returns the names turned off and the names turned back on.
+ */
+export function syncClaudeAiConnectors(paths) {
+  const wanted = Object.keys(servedByCopies(paths));
+  const settings = readJsonIfPresent(paths.claudeSettings, {});
+  const denied = settings.deniedMcpServers ?? [];
+  if (!Array.isArray(denied)) throw new Error(`deniedMcpServers in ${paths.claudeSettings} is not a list. Nothing was changed.`);
+  const ours = new Set(readJsonOr(paths.claudeAiOff, []));
+
+  const on = denied.map(deniedName).filter((name) => ours.has(name) && !wanted.includes(name));
+  const kept = denied.filter((entry) => !on.includes(deniedName(entry)));
+  const present = new Set(kept.map(deniedName));
+  const off = wanted.filter((name) => !present.has(name));
+  const record = wanted.filter((name) => off.includes(name) || ours.has(name));
+
+  if (off.length > 0 || on.length > 0) {
+    writeJsonAtomic(paths.claudeSettings, { ...settings, deniedMcpServers: [...kept, ...off.map((serverName) => ({ serverName }))] });
+  }
+  if (record.length !== ours.size || record.some((name) => !ours.has(name))) writeJsonAtomic(paths.claudeAiOff, record);
+  return { off, on };
+}
 
 /**
  * Each lane token the connected connectors are handed, once: `{ name, server }`, with `server`

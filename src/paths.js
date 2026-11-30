@@ -31,6 +31,10 @@ export function resolvePaths(
     store,
     // cc-account's own settings, those that belong to no account and not to cc-pace.
     settings: path.join(store, 'settings.json'),
+    // Claude Code's user settings, where cc-account turns off claude.ai connectors it serves itself.
+    claudeSettings: path.join(configDir, 'settings.json'),
+    // The entries of that setting cc-account added, the only ones it ever takes out again.
+    claudeAiOff: path.join(store, 'claude-ai-off.json'),
     paceConfig,
     // cc-pace's rotation engine state, beside its config: the account ranking `rotate` follows.
     paceState: path.join(path.dirname(paceConfig), 'rotation-state.json'),

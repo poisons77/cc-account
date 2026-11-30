@@ -231,8 +231,12 @@ the red band for its last hour. `cc-account lane work` signs it in again.
   makes it there when run in one, and otherwise prints the lines to run.
 - Claude in Chrome starts its browser server when a session first uses it, so an idle session holds
   only a small process.
-- The live account's own connectors stay, so its mailbox can appear twice: once as itself, once as
-  `gmail-<account>`.
+- Each service appears once. Claude Code shows the live account's own claude.ai connectors as
+  `claude.ai Gmail` and the like; once a connected copy reaches the same service, `connect` turns
+  that name off in every session, for whichever account is live, and `disconnect` turns it back on
+  when no copy reaches it any more. Connect one copy per login: `gmail-work` and `gmail-personal` for
+  two mailboxes, and a single `goematic-work` when every account signs in to the same Goematic.
+  `connectors` marks a connector served this way with the copy that serves it.
 - Once `chrome-<account>` is connected, turn Claude Code's built-in Claude in Chrome off from `/chrome`
   to keep one browser. With the plugin, a session that still reaches for the built-in one is sent to
   the same tool on `chrome-<account>`.

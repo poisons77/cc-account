@@ -7,7 +7,15 @@ import path from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 
 import { removeAccount, runClaude, saveAccount } from '../src/accounts.js';
-import { attachConnector, detachAll, detachConnector, listConnectors, parseConnection } from '../src/connectors.js';
+import {
+  attachConnector,
+  detachAll,
+  detachConnector,
+  listConnectors,
+  parseConnection,
+  servedByCopies,
+  syncClaudeAiConnectors,
+} from '../src/connectors.js';
 import { ensureLane, laneDir, laneHeaders, lanePaths } from '../src/lanes.js';
 import { confinedTo } from '../src/paths.js';
 import { login, readJson, sandbox } from './helpers.js';
@@ -18,9 +26,9 @@ const needsLane = { skip: process.platform === 'darwin' && 'a lane is refused on
 const CLI = fileURLToPath(new URL('../bin/cc-account.js', import.meta.url));
 
 const LISTED = [
-  { id: 'mcpsrv_gmail', display_name: 'Gmail' },
-  { id: 'mcpsrv_drive', display_name: 'Google Drive' },
-  { id: 'mcpsrv_docs', display_name: 'Google Docs' },
+  { id: 'mcpsrv_gmail', display_name: 'Gmail', url: 'https://gmail.example/mcp' },
+  { id: 'mcpsrv_drive', display_name: 'Google Drive', url: 'https://drive.example/mcp' },
+  { id: 'mcpsrv_docs', display_name: 'Google Docs', url: 'https://docs.example/mcp' },
 ];
 
 let box;
@@ -146,9 +154,102 @@ test('connect and disconnect take the name a session sees', needsLane, async () 
   assert.match(connected.stdout, /Connected 'gmail-work'\. New sessions have it/);
   assert.equal(servers()['gmail-work'].headersHelper, 'cc-account header work');
 
+  assert.match(connected.stdout, /Turned off 'claude\.ai Gmail' in every session, served by gmail-work\./);
+  assert.deepEqual(readJson(paths.claudeSettings).deniedMcpServers, [{ serverName: 'claude.ai Gmail' }]);
+
   const disconnected = await cli('disconnect', 'gmail-work');
   assert.match(disconnected.stdout, /Disconnected 'gmail-work'/);
+  assert.match(disconnected.stdout, /Turned 'claude\.ai Gmail' back on: no connected copy serves it any more\./);
   assert.equal(servers()['gmail-work'], undefined);
+  assert.deepEqual(readJson(paths.claudeSettings).deniedMcpServers, []);
+});
+
+/**
+ * Two accounts' cached claude.ai lists, and copies connected as `attach` would register them:
+ * written by hand, so these tests read the rule alone. The same Goematic carries a different name on
+ * each account, as on claude.ai.
+ */
+function twoAccounts(connected) {
+  login(paths, 'home@example.com');
+  saveAccount(paths, 'home');
+  const cache = (name, servers) =>
+    fs.writeFileSync(path.join(paths.store, name, 'connectors.json'), JSON.stringify({ fetchedAt: '2026-11-30T00:00:00Z', servers }));
+  cache('work', [
+    { id: 'w_gmail', label: 'Gmail', url: 'https://gmail.example/mcp' },
+    { id: 'w_goematic', label: 'GoeMatic', url: 'https://goematic.example/mcp' },
+    { id: 'w_docs', label: 'Claude Docs', url: 'https://docs.example/mcp' },
+  ]);
+  cache('home', [
+    { id: 'h_gmail', label: 'Gmail', url: 'https://gmail.example/mcp' },
+    { id: 'h_goematic', label: 'Goematic - Automatic Login', url: 'https://goematic.example/mcp' },
+    { id: 'h_respond', label: 'Respond.io', url: 'https://respond.example/mcp' },
+  ]);
+  const config = readJson(paths.configJson);
+  for (const [server, name, id] of connected) {
+    config.mcpServers[server] = { type: 'http', url: `https://mcp-proxy.anthropic.com/v1/mcp/${id}`, headersHelper: `cc-account header ${name}` };
+  }
+  fs.writeFileSync(paths.configJson, JSON.stringify(config));
+}
+
+test('a claude.ai connector is turned off once a connected copy reaches its service, under every name it has', () => {
+  twoAccounts([
+    ['gmail-work', 'work', 'w_gmail'],
+    ['gmail-home', 'home', 'h_gmail'],
+    ['goematic-work', 'work', 'w_goematic'],
+  ]);
+
+  assert.deepEqual(servedByCopies(paths), {
+    'claude.ai Gmail': ['gmail-home', 'gmail-work'],
+    'claude.ai GoeMatic': ['goematic-work'],
+    'claude.ai Goematic - Automatic Login': ['goematic-work'],
+  });
+});
+
+test('the person\'s own entries and settings stay, and only what cc-account turned off is turned back on', () => {
+  twoAccounts([['gmail-work', 'work', 'w_gmail']]);
+  fs.writeFileSync(
+    paths.claudeSettings,
+    JSON.stringify({ theme: 'dark', deniedMcpServers: [{ serverName: 'claude.ai Respond.io' }, { serverUrl: 'https://*.bad.example/*' }] }),
+  );
+
+  assert.deepEqual(syncClaudeAiConnectors(paths), { off: ['claude.ai Gmail'], on: [] });
+  assert.deepEqual(readJson(paths.claudeSettings), {
+    theme: 'dark',
+    deniedMcpServers: [{ serverName: 'claude.ai Respond.io' }, { serverUrl: 'https://*.bad.example/*' }, { serverName: 'claude.ai Gmail' }],
+  });
+  assert.deepEqual(syncClaudeAiConnectors(paths), { off: [], on: [] });
+
+  detachConnector(paths, 'work', 'gmail');
+  assert.deepEqual(syncClaudeAiConnectors(paths), { off: [], on: ['claude.ai Gmail'] });
+  assert.deepEqual(readJson(paths.claudeSettings), {
+    theme: 'dark',
+    deniedMcpServers: [{ serverName: 'claude.ai Respond.io' }, { serverUrl: 'https://*.bad.example/*' }],
+  });
+});
+
+test('an entry the person wrote is never taken out, even for a service cc-account served', () => {
+  twoAccounts([['gmail-work', 'work', 'w_gmail']]);
+  fs.writeFileSync(paths.claudeSettings, JSON.stringify({ deniedMcpServers: [{ serverName: 'claude.ai Gmail' }] }));
+
+  assert.deepEqual(syncClaudeAiConnectors(paths), { off: [], on: [] });
+  detachConnector(paths, 'work', 'gmail');
+  assert.deepEqual(syncClaudeAiConnectors(paths), { off: [], on: [] });
+  assert.deepEqual(readJson(paths.claudeSettings).deniedMcpServers, [{ serverName: 'claude.ai Gmail' }]);
+});
+
+test('a settings file that does not parse is left as it is', () => {
+  twoAccounts([['gmail-work', 'work', 'w_gmail']]);
+  fs.writeFileSync(paths.claudeSettings, '{ "theme": ');
+
+  assert.throws(() => syncClaudeAiConnectors(paths), SyntaxError);
+  assert.equal(fs.readFileSync(paths.claudeSettings, 'utf8'), '{ "theme": ');
+});
+
+test('the connector list says which copy serves a connector that is not connected itself', async () => {
+  twoAccounts([['goematic-work', 'work', 'w_goematic']]);
+
+  const home = (await listConnectors(paths, 'home')).connectors.find((c) => c.slug === 'goematic-automatic-login');
+  assert.deepEqual(home.servedBy, ['goematic-work']);
 });
 
 test('a connector is named by a part of its name only it has', needsLane, async () => {
