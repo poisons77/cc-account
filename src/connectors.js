@@ -1,5 +1,7 @@
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 
 import { accountDir, listAccounts, requireSnapshot, runClaude } from './accounts.js';
 import { accessToken } from './credentials.js';
@@ -85,7 +87,13 @@ async function fetchClaudeConnectors(paths, name) {
   const listed = (await response.json())?.data ?? [];
   const servers = listed
     .filter((server) => typeof server?.id === 'string' && typeof server?.display_name === 'string')
-    .map((server) => ({ id: server.id, label: server.display_name, url: typeof server.url === 'string' ? server.url : null }));
+    .map((server) => ({
+      id: server.id,
+      label: server.display_name,
+      url: typeof server.url === 'string' ? server.url : null,
+      // False for a connector added on claude.ai but never signed in to there: nothing to serve.
+      eligible: server.eligible !== false,
+    }));
   writeJsonAtomic(cacheFile(paths, name), { fetchedAt: new Date().toISOString(), servers });
   return servers;
 }
@@ -122,11 +130,12 @@ export async function listConnectors(paths, name, { refresh = false } = {}) {
   const attached = userServers(paths);
   const copies = copiesByService(paths);
 
-  const fromClaudeAi = claudeAi.map((server) => ({
+  const fromClaudeAi = claudeAi.filter((server) => server.eligible !== false).map((server) => ({
     slug: slugOf(server.label),
     label: server.label,
     kind: 'claude-ai',
     id: server.id,
+    url: server.url ?? null,
     servedBy: copies.get(serviceOf(server)) ?? [],
   }));
   // A server the account also has on claude.ai is offered once, from claude.ai: that one needs no
@@ -230,6 +239,7 @@ export async function attachConnector(paths, name, wanted, { onLogin, interactiv
   }
 
   register(paths, name, found.attachedAs, entryFor(found, name));
+  noteChoice(paths, name, found.kind === 'claude-ai' ? serviceOf(found) : null, true);
   return { name, connector: found, signedIn, attached: true };
 }
 
@@ -294,6 +304,9 @@ export function detachConnector(paths, name, wanted) {
   const found = pick(attached, wanted);
   if (!found) throw new Error(`No connector called ${wanted} is attached for '${name}'.`);
   if (Array.isArray(found)) throw new Error(`${wanted} could be ${found.map((c) => c.slug).join(' or ')}. Name one of them.`);
+  // Disconnected on purpose: the daily pass must not connect it again.
+  const entry = userServers(paths)[found.server];
+  if (entry?.url?.startsWith(`${PROXY}/`)) noteChoice(paths, name, serviceOfEntry(entry, name, cachedClaudeAi(paths)), false);
   unregister(found.server);
   return found.server;
 }
@@ -326,19 +339,147 @@ const cachedClaudeAi = (paths) =>
     (readJsonOr(cacheFile(paths, name), null)?.servers ?? []).map((server) => ({ url: null, ...server, name })),
   );
 
+/**
+ * The service a connected copy reaches, or null for Chrome and for a claude.ai connector missing from
+ * its account's cached list: through the proxy, the address its account's list gives that id;
+ * otherwise its own address.
+ */
+function serviceOfEntry(entry, name, cached) {
+  if (entry?.type !== 'http' || typeof entry.url !== 'string') return null;
+  if (!entry.url.startsWith(`${PROXY}/`)) return entry.url;
+  const id = entry.url.slice(PROXY.length + 1);
+  const listed = cached.find((connector) => connector.name === name && connector.id === id);
+  return listed ? serviceOf(listed) : null;
+}
+
 /** The connected copies reaching each service, by service: `Map { url => ['gmail-home', 'gmail-work'] }`. */
 function copiesByService(paths, cached = cachedClaudeAi(paths)) {
   const copies = new Map();
   for (const [server, entry] of Object.entries(userServers(paths))) {
     const name = attachedFor(entry);
-    if (!name || entry.type !== 'http' || typeof entry.url !== 'string') continue;
-    const id = entry.url.startsWith(`${PROXY}/`) ? entry.url.slice(PROXY.length + 1) : null;
-    const service = id ? cached.find((connector) => connector.name === name && connector.id === id) : { url: entry.url };
-    if (!service) continue;
-    const key = serviceOf(service);
-    copies.set(key, [...(copies.get(key) ?? []), server].sort());
+    const service = name ? serviceOfEntry(entry, name, cached) : null;
+    if (service) copies.set(service, [...(copies.get(service) ?? []), server].sort());
   }
   return copies;
+}
+
+/**
+ * The person's choices the daily pass follows: `shared` names the one account that serves a service
+ * to every session (`{ url: 'work' }`), and `declined` the copies disconnected on purpose
+ * (`['work https://gmail.example/mcp']`), which the pass never connects again.
+ */
+const readRules = (paths) => {
+  const rules = readJsonOr(paths.connectorRules, {}) ?? {};
+  return { shared: rules.shared ?? {}, declined: rules.declined ?? [] };
+};
+
+/** Record that account `name`'s copy of `service` was connected, or disconnected, on purpose. */
+function noteChoice(paths, name, service, connected) {
+  if (!service) return;
+  const rules = readRules(paths);
+  const key = `${name} ${service}`;
+  const declined = connected ? rules.declined.filter((entry) => entry !== key) : [...new Set([...rules.declined, key])].sort();
+  if (declined.length !== rules.declined.length) writeJsonAtomic(paths.connectorRules, { ...rules, declined });
+}
+
+/** The service of account `name`'s connector `wanted`, from its cached list. */
+function claudeAiService(paths, name, wanted) {
+  const listed = cachedClaudeAi(paths).filter((connector) => connector.name === name);
+  const found = pick(listed.map((connector) => ({ ...connector, slug: slugOf(connector.label) })), wanted);
+  if (!found) throw new Error(`'${name}' has no claude.ai connector called ${wanted}. Run: cc-account connectors ${name} --refresh`);
+  if (Array.isArray(found)) throw new Error(`${wanted} could be ${found.map((c) => c.slug).join(' or ')}. Name one of them.`);
+  return serviceOf(found);
+}
+
+/**
+ * Let account `name` serve connector `wanted` to every session on its own: the daily pass then keeps
+ * that one copy and no other account's. Takes effect at once, through `autoConnect`.
+ */
+export async function shareConnector(paths, name, wanted) {
+  const service = claudeAiService(paths, name, wanted);
+  const rules = readRules(paths);
+  writeJsonAtomic(paths.connectorRules, { ...rules, shared: { ...rules.shared, [service]: name } });
+  return autoConnect(paths, { force: [name], share: service });
+}
+
+/** Serve connector `wanted` per account again: each account with it gets its own copy. */
+export async function unshareConnector(paths, name, wanted) {
+  const service = claudeAiService(paths, name, wanted);
+  const { [service]: owner, ...shared } = readRules(paths).shared;
+  if (!owner) throw new Error(`${wanted} is not shared by one account. Nothing was changed.`);
+  writeJsonAtomic(paths.connectorRules, { ...readRules(paths), shared });
+  return autoConnect(paths);
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * The daily pass: every account with a lane gets a copy of each claude.ai connector it is signed in
+ * to on claude.ai, except one disconnected on purpose; a service one account shares is connected for
+ * that account alone. The claude.ai connectors the copies serve are then turned off. An account's
+ * list older than a day is asked of Anthropic again; `force` names accounts asked whatever its age.
+ * `share`, the service just shared, also disconnects the other accounts' copies of it: a copy
+ * connected by hand later stays. Returns the server names connected and disconnected.
+ */
+export async function autoConnect(paths, { force = [], share = null, now = Date.now() } = {}) {
+  const changes = { connected: [], disconnected: [] };
+  if (!paths.cliOnPath.some((file) => fs.existsSync(file))) return changes;
+  const rules = readRules(paths);
+  for (const { name } of listAccounts(paths)) {
+    if (!laneStatus(paths, name)) continue;
+    const cache = readJsonOr(cacheFile(paths, name), null);
+    const stale =
+      !cache ||
+      now - Date.parse(cache.fetchedAt) > DAY_MS ||
+      cache.servers.some((server) => !('eligible' in server)) ||
+      force.includes(name);
+    // An account Anthropic cannot list now keeps its cached list, and is passed over without one.
+    if (stale) await fetchClaudeConnectors(paths, name).catch(() => null);
+  }
+
+  const cached = cachedClaudeAi(paths).filter((connector) => connector.eligible === true && laneStatus(paths, connector.name));
+  const attached = userServers(paths);
+  for (const connector of cached) {
+    const service = serviceOf(connector);
+    const owner = rules.shared[service];
+    const server = serverName(slugOf(connector.label), connector.name);
+    const entry = attached[server];
+    if (owner ? owner === connector.name : !rules.declined.includes(`${connector.name} ${service}`)) {
+      if (entry) continue;
+      register(paths, connector.name, server, entryFor({ kind: 'claude-ai', id: connector.id }, connector.name));
+      changes.connected.push(server);
+    } else if (service === share && attachedFor(entry) === connector.name) {
+      unregister(server);
+      changes.disconnected.push(server);
+    }
+  }
+  syncClaudeAiConnectors(paths);
+  if (changes.connected.length + changes.disconnected.length > 0) {
+    writeJsonAtomic(paths.autoConnectLog, { at: new Date(now).toISOString(), ...changes });
+  }
+  return changes;
+}
+
+const SELF = fileURLToPath(new URL('../bin/cc-account.js', import.meta.url));
+
+/**
+ * Start the daily pass in a detached process when a day has gone by since the last one began: the
+ * minute poll calls this and must wait on no request. Throws nothing.
+ */
+export function autoConnectDue(paths, now = Date.now()) {
+  try {
+    if (now - fs.statSync(paths.autoConnectTried).mtimeMs < DAY_MS) return;
+  } catch {
+    // Never run: due.
+  }
+  try {
+    if (!listAccounts(paths).some(({ name }) => laneStatus(paths, name))) return;
+    fs.mkdirSync(path.dirname(paths.autoConnectTried), { recursive: true });
+    fs.writeFileSync(paths.autoConnectTried, '');
+    spawn(process.execPath, [SELF, 'connectors', '--auto'], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+  } catch {
+    // The pass is a convenience: the poll goes on without it.
+  }
 }
 
 /**

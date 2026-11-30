@@ -234,9 +234,15 @@ the red band for its last hour. `cc-account lane work` signs it in again.
 - Each service appears once. Claude Code shows the live account's own claude.ai connectors as
   `claude.ai Gmail` and the like; once a connected copy reaches the same service, `connect` turns
   that name off in every session, for whichever account is live, and `disconnect` turns it back on
-  when no copy reaches it any more. Connect one copy per login: `gmail-work` and `gmail-personal` for
-  two mailboxes, and a single `goematic-work` when every account signs in to the same Goematic.
-  `connectors` marks a connector served this way with the copy that serves it.
+  when no copy reaches it any more. `connectors` marks a connector served this way with the copy
+  that serves it.
+- With the plugin, once a day every account with a lane gets a copy of each claude.ai connector it
+  is signed in to there, so a connector added on claude.ai reaches every session by the next day.
+  Sessions that start after a change are told what was connected. A copy you `disconnect` stays
+  out. `cc-account connectors --auto` runs the pass now.
+- A service every account signs in to as the same user, such as one Goematic, needs one copy:
+  `cc-account share goematic-work` serves it from `work` alone and disconnects the other accounts'
+  copies; `unshare` gives each account its own again.
 - Once `chrome-<account>` is connected, turn Claude Code's built-in Claude in Chrome off from `/chrome`
   to keep one browser. With the plugin, a session that still reaches for the built-in one is sent to
   the same tool on `chrome-<account>`.
@@ -259,7 +265,8 @@ What a lane stores and the one request it makes: [`docs/account-storage.md`](doc
 | `renew <name>` | Sign that account in again through the browser, resetting its expiry. |
 | `browser <name> [command]` | Set the browser `renew` opens for that account; no command shows it, `--reset` returns to a private window. |
 | `lane <name>` | Sign in the lane of that account, a second login that serves its connectors; run again to renew it. |
-| `connectors [name]` | List what each account can lend and what is attached. `--refresh` asks Anthropic for the claude.ai connectors again; `--json` for the menu. |
+| `connectors [name]` | List what each account can lend and what is attached. `--refresh` asks Anthropic for the claude.ai connectors again; `--auto` runs the daily pass now; `--json` for the menu. |
+| `share <connector>-<name>` | Serve that connector from this account alone, to every session. `unshare` gives each account its own copy again. |
 | `connect <connector>-<name>` | Give every session that account's connector under that name, such as `gmail-work`. Signs the lane in first when there is none. |
 | `disconnect <connector>-<name>` | Take it out of every session again. |
 | `check` | Name the logins that expire within three days. `--hook` prints it as SessionStart hook output; `--json` prints every alert the plugin draws. |

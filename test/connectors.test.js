@@ -9,6 +9,10 @@ import { afterEach, beforeEach, test } from 'node:test';
 import { removeAccount, runClaude, saveAccount } from '../src/accounts.js';
 import {
   attachConnector,
+  autoConnect,
+  autoConnectDue,
+  shareConnector,
+  unshareConnector,
   detachAll,
   detachConnector,
   listConnectors,
@@ -29,6 +33,8 @@ const LISTED = [
   { id: 'mcpsrv_gmail', display_name: 'Gmail', url: 'https://gmail.example/mcp' },
   { id: 'mcpsrv_drive', display_name: 'Google Drive', url: 'https://drive.example/mcp' },
   { id: 'mcpsrv_docs', display_name: 'Google Docs', url: 'https://docs.example/mcp' },
+  // Added on claude.ai but never signed in to there: listed by Anthropic, never offered.
+  { id: 'mcpsrv_broker', display_name: 'Broker', url: 'https://broker.example/mcp', eligible: false },
 ];
 
 let box;
@@ -243,6 +249,70 @@ test('a settings file that does not parse is left as it is', () => {
 
   assert.throws(() => syncClaudeAiConnectors(paths), SyntaxError);
   assert.equal(fs.readFileSync(paths.claudeSettings, 'utf8'), '{ "theme": ');
+});
+
+/** Accounts `work` and `home`, each with a lane, both listing LISTED. */
+function twoLanes() {
+  ensureLane(paths, 'work');
+  login(paths, 'home@example.com');
+  saveAccount(paths, 'home');
+  ensureLane(paths, 'home');
+}
+
+const proxied = () =>
+  Object.entries(servers())
+    .filter(([, entry]) => entry.headersHelper)
+    .map(([server]) => server)
+    .sort();
+
+test('the daily pass connects every connector each lane is signed in to, and turns the claude.ai ones off', needsLane, async () => {
+  twoLanes();
+
+  const changes = await autoConnect(paths);
+
+  const all = ['gmail-home', 'gmail-work', 'google-docs-home', 'google-docs-work', 'google-drive-home', 'google-drive-work'];
+  assert.deepEqual(changes.connected.toSorted(), all);
+  assert.deepEqual(changes.disconnected, []);
+  assert.deepEqual(proxied(), all);
+  assert.deepEqual(readJson(paths.claudeSettings).deniedMcpServers.map((entry) => entry.serverName).sort(), [
+    'claude.ai Gmail',
+    'claude.ai Google Docs',
+    'claude.ai Google Drive',
+  ]);
+  assert.deepEqual(readJson(paths.autoConnectLog).connected.sort(), all);
+  assert.deepEqual(await autoConnect(paths), { connected: [], disconnected: [] });
+});
+
+test('a copy disconnected on purpose stays out, until it is connected by hand again', needsLane, async () => {
+  twoLanes();
+  await autoConnect(paths);
+
+  detachConnector(paths, 'home', 'gmail');
+  assert.deepEqual(await autoConnect(paths), { connected: [], disconnected: [] });
+  assert.equal(servers()['gmail-home'], undefined);
+
+  await attachConnector(paths, 'home', 'gmail');
+  detachConnector(paths, 'work', 'docs');
+  assert.deepEqual(readJson(paths.connectorRules).declined, ['work https://docs.example/mcp']);
+});
+
+test('a shared service is served by one account alone, and unsharing gives each its copy again', needsLane, async () => {
+  twoLanes();
+  await autoConnect(paths);
+
+  assert.deepEqual(await shareConnector(paths, 'work', 'gmail'), { connected: [], disconnected: ['gmail-home'] });
+  assert.deepEqual(await autoConnect(paths), { connected: [], disconnected: [] });
+  assert.equal(servers()['gmail-home'], undefined);
+  assert.deepEqual(servedByCopies(paths)['claude.ai Gmail'], ['gmail-work']);
+
+  assert.deepEqual(await unshareConnector(paths, 'work', 'gmail'), { connected: ['gmail-home'], disconnected: [] });
+  await assert.rejects(unshareConnector(paths, 'work', 'gmail'), /gmail is not shared by one account/);
+});
+
+test('the daily pass passes over an account with no lane, and starts nowhere without one', async () => {
+  assert.deepEqual(await autoConnect(paths), { connected: [], disconnected: [] });
+  autoConnectDue(paths);
+  assert.equal(fs.existsSync(paths.autoConnectTried), false);
 });
 
 test('the connector list says which copy serves a connector that is not connected itself', async () => {

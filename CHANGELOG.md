@@ -4,6 +4,17 @@ Every release since 0.4.0 is also on [GitHub Releases](https://github.com/poison
 and every release on npm as [`cc-account`](https://www.npmjs.com/package/cc-account). The plugin
 carries the same version: `/plugin update cc-account` to get it.
 
+## Unreleased
+
+**Added**
+
+- Connectors set themselves up. With the plugin, once a day every account with a lane gets a copy of
+  each claude.ai connector it is signed in to there, and the claude.ai duplicates are turned off;
+  sessions that start after a change are told what was connected. A copy you disconnect stays out.
+  `connectors --auto` runs the pass at once.
+- `share <connector>-<name>` serves a service from one account alone, for one that every account
+  signs in to as the same user, such as Goematic; `unshare` gives each account its own copy again.
+
 ## 0.9.0 - 2026-11-30
 
 **Added**

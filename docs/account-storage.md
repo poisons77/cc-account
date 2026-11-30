@@ -106,6 +106,8 @@ What it touches:
 | `~/.claude.json` → `mcpServers` | One user-scope entry per connected connector, named `<connector>-<name>`, written and removed only through `claude mcp add-json` and `claude mcp remove`. Other entries stay untouched |
 | `~/.claude/settings.json` → `deniedMcpServers` | One `{ "serverName": "claude.ai <connector>" }` entry per claude.ai connector a connected copy serves, so a session sees each service once. Every other setting and entry stays untouched, and a file that does not parse is left as it is |
 | `claude-ai-off.json` | The entries above that cc-account added: the only ones it ever takes out again |
+| `connector-rules.json` | The services one account serves to all (`share`), and the copies you disconnected, which the daily pass leaves out |
+| `auto-connect.json`, `.auto-connect-tried` | What the daily pass last changed, and when it last started |
 
 `disconnect` removes one entry. `remove <name>` disconnects every connector of the account and
 deletes its lane along with the snapshot.
@@ -116,8 +118,9 @@ Claude in Chrome. Claude Code renews the lane's tokens when its servers connect,
 for that shortly before a token ends.
 
 The one request cc-account makes itself lists an account's claude.ai connectors from Anthropic, read
-only, with the lane's token. It runs when connectors are listed afresh or attached, never while a
-session works. Everything else is Claude Code's.
+only, with the lane's token. It runs when connectors are listed afresh or attached, and once a day
+per account with a lane in a background process the plugin starts, never inside a session's own
+work. Everything else is Claude Code's.
 
 ## Which accounts can be switched
 

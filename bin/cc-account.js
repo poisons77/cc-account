@@ -8,6 +8,7 @@ import { resolvePaths } from '../src/paths.js';
 import { readRotationState } from '../src/rotationState.js';
 import { applySetting, describeSettings } from '../src/settings.js';
 import { usesKeychain } from '../src/credentials.js';
+import { readJsonOr } from '../src/jsonFile.js';
 import { assertLaneServes, ensureLane, expiringLanes, laneDir, laneHeaders, renewAhead } from '../src/lanes.js';
 import { chromeServer, runChromeStarter } from '../src/chromeStarter.js';
 import { confinedTo } from '../src/paths.js';
@@ -21,7 +22,11 @@ import {
   listConnectors,
   parseConnection,
   servedByCopies,
+  shareConnector,
   syncClaudeAiConnectors,
+  unshareConnector,
+  autoConnect,
+  autoConnectDue,
 } from '../src/connectors.js';
 import {
   accountsWithExpiry,
@@ -72,7 +77,16 @@ const HELP = `cc-account - switch the active Claude Code account.
                   Give every session that account's connector under that name: gmail-work,
                   chrome-work. Signs the account's lane in first when there is none.
   disconnect <connector>-<name>
-                  Take it out of every session again.
+                  Take it out of every session again; the daily pass leaves it out too.
+  share <connector>-<name>
+                  Serve that connector from this account alone, to every session: for a service
+                  every account signs in to as the same user, such as one Goematic.
+  unshare <connector>-<name>
+                  Give each account its own copy of it again.
+
+  Once a day, with the plugin, each account with a lane gets a copy of every claude.ai connector it
+  is signed in to there, and the claude.ai connectors the copies serve are turned off.
+  connectors --auto runs that pass now.
   check           Warn about logins that expire within ${WARNING_DAYS} days. --hook prints SessionStart JSON;
                   --json prints every alert for the plugin, usage included with cc-pace.
   config          Show the rotation and sign-in settings. --json for the menu.
@@ -320,6 +334,24 @@ function syncClaudeAi({ quiet = false } = {}) {
   }
 }
 
+/** Say what a connector pass connected and disconnected; nothing when it changed nothing. */
+function reportAutoConnect({ connected, disconnected }) {
+  for (const server of connected) console.log(`Connected '${server}'.`);
+  for (const server of disconnected) console.log(`Disconnected '${server}'.`);
+  if (connected.length + disconnected.length > 0) console.log('New sessions have the change; in a running one, run /mcp.');
+}
+
+/** The daily pass's last changes, in one sentence for the sessions that start within a day of it. */
+function recentAutoConnect() {
+  const log = readJsonOr(paths.autoConnectLog, null);
+  if (!log || Date.now() - Date.parse(log.at) > 24 * 60 * 60 * 1000) return null;
+  const parts = [
+    log.connected.length > 0 && `connected ${log.connected.join(', ')}`,
+    log.disconnected.length > 0 && `disconnected ${log.disconnected.join(', ')}`,
+  ].filter(Boolean);
+  return parts.length > 0 ? `Today cc-account ${parts.join(' and ')}; tell the user once, in one line.` : null;
+}
+
 /**
  * What a starting session is told about the connectors cc-account connected, so it knows them by
  * name and uses them before Claude Code's own Claude in Chrome; null when none are connected.
@@ -332,10 +364,11 @@ function connectorsContext() {
     ? ` For any browser work use the ${chrome} tools (mcp__${chrome}__*), not claude-in-chrome: ` +
       `${chrome} reaches the user's Chrome whichever Claude account is live, and the built-in one may not.`
     : '';
+  const recent = recentAutoConnect();
   return (
     `cc-account connected these MCP servers from the user's other Claude accounts; each name ends ` +
     `with the account it belongs to: ${servers.join(', ')}.${browser} If their tools are missing, ` +
-    'the user can load them with /mcp.'
+    `the user can load them with /mcp.${recent ? ` ${recent}` : ''}`
   );
 }
 
@@ -535,6 +568,10 @@ try {
       if (redirect) console.log(JSON.stringify(redirect));
       break;
     }
+    if (flags.has('--auto')) {
+      reportAutoConnect(await autoConnect(paths));
+      break;
+    }
     const names = name ? [name] : listAccounts(paths).map((account) => account.name);
     const all = [];
     for (const account of names) all.push(await listConnectors(paths, account, { refresh: flags.has('--refresh') }));
@@ -590,6 +627,16 @@ try {
     break;
   }
 
+  case 'share':
+  case 'unshare': {
+    if (!name) die(`Usage: cc-account ${command} <connector>-<name>, as in: cc-account ${command} goematic-work`);
+    const { name: account, wanted } = parseConnection(paths, name);
+    const changes = await (command === 'share' ? shareConnector : unshareConnector)(paths, account, wanted);
+    console.log(command === 'share' ? `'${account}' now serves ${wanted} to every session.` : `Each account serves its own ${wanted} again.`);
+    reportAutoConnect(changes);
+    break;
+  }
+
   case 'chrome': {
     // Run by Claude Code as an attached Chrome connector: a stdio MCP server on this process's
     // stdin and stdout, so nothing else may print here.
@@ -640,6 +687,7 @@ try {
       // The plugin polls this every minute in every session, so it starts no `claude` process of
       // its own: a lane token due for renewal is renewed by a detached process, a few times a day.
       for (const { name: account, server } of laneTokens(paths)) renewAhead(paths, account, server);
+      autoConnectDue(paths);
       const state = alerts(paths);
       console.log(
         JSON.stringify({

@@ -35,6 +35,12 @@ export function resolvePaths(
     claudeSettings: path.join(configDir, 'settings.json'),
     // The entries of that setting cc-account added, the only ones it ever takes out again.
     claudeAiOff: path.join(store, 'claude-ai-off.json'),
+    // Which services one account serves to all, and which copies were disconnected on purpose.
+    connectorRules: path.join(store, 'connector-rules.json'),
+    // What the daily connector pass last changed, told to the sessions that start after it.
+    autoConnectLog: path.join(store, 'auto-connect.json'),
+    // Touched when the daily pass starts, so the minute poll starts it once a day at most.
+    autoConnectTried: path.join(store, '.auto-connect-tried'),
     paceConfig,
     // cc-pace's rotation engine state, beside its config: the account ranking `rotate` follows.
     paceState: path.join(path.dirname(paceConfig), 'rotation-state.json'),

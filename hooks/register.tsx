@@ -18,7 +18,7 @@ const CLI_MS = 2 * 60 * 1000
 // are RESERVED_NAMES in src/accounts.js, so no account can carry one.
 const SUBCOMMANDS = new Set([
   'rotate', 'current', 'status', 'renew', 'add', 'remove', 'config',
-  'lane', 'connectors', 'connect', 'disconnect',
+  'lane', 'connectors', 'connect', 'disconnect', 'share', 'unshare',
 ])
 // These may wait for a sign-in in the browser; connect does when the account has no lane yet.
 const BROWSER_SUBCOMMANDS = new Set(['renew', 'add', 'lane', 'connect'])
