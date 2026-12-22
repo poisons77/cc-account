@@ -6,6 +6,8 @@
  * bar (see `RESET_BAR`), a free weekly reset is taken when the account is used up, or at its deadline, and
  * a week that ends starts full again.
  */
+import { spending } from './trail.js';
+
 const HOUR = 3600;
 /**
  * How far an account with an unused free weekly reset is used, whatever its own bar: the reset gives
@@ -223,8 +225,7 @@ export function fuelPlan(accounts, now) {
 
 /**
  * How fast all accounts together were used over the last hour, in percent per hour, from their
- * trails of `[unix seconds, percent]`; null while no trail reaches back that far. A percentage that
- * fell is a new week or a reset, and what it shows was used since.
+ * trails of `[unix seconds, percent]`; null while no trail reaches back that far.
  */
 export function pace(trails, now) {
   const rates = trails.flatMap((trail) => {
@@ -232,10 +233,7 @@ export function pace(trails, now) {
     if (start < 0) return [];
     const recent = trail.slice(start);
     const span = Math.max(HOUR, recent.at(-1)[0] - recent[0][0]);
-    const used = recent.slice(1).reduce((sum, [, percent], index) => {
-      const before = recent[index][1];
-      return sum + (percent >= before ? percent - before : percent);
-    }, 0);
+    const used = spending(recent).reduce((sum, { spent }) => sum + spent, 0);
     return [(used * HOUR) / span];
   });
   return rates.length === 0 ? null : rates.reduce((sum, rate) => sum + rate, 0);

@@ -16,6 +16,7 @@
 import { closeSync, fstatSync, openSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 import { resolvePaths } from '../paths.js';
+import { spending } from '../trail.js';
 
 const HOUR = 3600;
 const DAY = 86400;
@@ -45,19 +46,14 @@ export const promptHistoryPath = () =>
 
 /**
  * What all accounts together spent in each hour, from their trails of `[unix seconds, percent]`, and
- * since when that is known. A percentage that fell is a new week or a reset, and what it shows was
- * spent since. Undefined without a reading.
+ * since when that is known. Undefined without a reading.
  */
 export function ledgerOf(trails) {
   const starts = trails.flatMap((trail) => (trail.length > 0 ? [trail[0][0]] : []));
   if (starts.length === 0) return undefined;
   const hours = {};
   for (const trail of trails) {
-    trail.slice(1).forEach(([at, used], index) => {
-      const [before, prior] = trail[index];
-      const spent = used >= prior ? used - prior : used;
-      if (spent > 0) spread(hours, spent, before, at);
-    });
+    for (const { from, to, spent } of spending(trail)) if (spent > 0) spread(hours, spent, from, to);
   }
   return { since: Math.min(...starts), hours };
 }

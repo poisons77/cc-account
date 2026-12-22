@@ -4,6 +4,14 @@ Every release since 0.4.0 is also on [GitHub Releases](https://github.com/poison
 and every release on npm as [`cc-account`](https://www.npmjs.com/package/cc-account). The plugin
 carries the same version: `/plugin update cc-account` to get it.
 
+## 0.17.2 - 2026-12-22
+
+**Fixed**
+
+- The use of the last hour, in the status line's forecast, in `fuel` and over MCP, no longer jumps to many times the real
+  one. Claude Code gives whole percents and Anthropic exact ones, and going from 38 to 37.8 counted as a new week with
+  37.8% already used.
+
 ## 0.17.1 - 2026-12-22
 
 **Fixed**

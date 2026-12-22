@@ -1,7 +1,7 @@
 {
   "name": "cc-account",
   "description": "Keep separate Claude Code accounts, such as work and personal, and switch between them with one command, or automatically. Warns before a login expires and renews it.",
-  "version": "0.17.1",
+  "version": "0.17.2",
   "author": {
     "name": "Giovanni Sasso",
     "email": "gsasso.dev@gmail.com"

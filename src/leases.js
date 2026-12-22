@@ -6,6 +6,7 @@ import { fuelReport } from './fuelReport.js';
 import { readJsonOr, writeJsonAtomic } from './jsonFile.js';
 import { assertLaneServes, laneDir, laneStatus } from './lanes.js';
 import { withLock } from './lock.js';
+import { spending } from './trail.js';
 
 /**
  * Which account each piece of another program's work runs on. A program asks for one before a turn,
@@ -183,7 +184,7 @@ export function dollarsPerPercent(costs, readings) {
     const own = costs.filter((cost) => cost.account === name);
     const since = Math.min(...own.map((cost) => cost.at));
     const trail = (readings[name]?.trail ?? []).filter(([at]) => at >= since - 900);
-    const rise = trail.slice(1).reduce((sum, [, used], index) => sum + Math.max(0, used - trail[index][1]), 0);
+    const rise = spending(trail).reduce((sum, { spent }) => sum + spent, 0);
     if (rise === 0) continue;
     usd += own.reduce((sum, cost) => sum + cost.usd, 0);
     percent += rise;
