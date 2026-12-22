@@ -5,6 +5,7 @@ import { adoptPace } from './adoptPace.js';
 import { alerts } from './alerts.js';
 import { keepUp } from './autoSwitch.js';
 import { fuelReport } from './fuelReport.js';
+import { codexPace, refreshCodex } from './codex.js';
 import { runMcpServer } from './mcpServer.js';
 import { addOffer, dropOffer, listOffers, WEEKLY_RESET } from './offers.js';
 import { rotationOutlook, rotationQuestion } from './rotationConfig.js';
@@ -74,6 +75,7 @@ const HELP = `cc-account - switch the active Claude Code account.
   fuel [model]    How much to use now and with which account, so that nothing is lost before the
                   weeks and the free resets end; asks Anthropic how full each account is. With a
                   model that has a limit of its own, such as fable, the answer is for that model.
+                  fuel and status also show the Codex account, when Codex is used on this computer.
   offer           The free resets and boosts typed in, which only claude.ai shows.
   offer add <name|all> <weekly-reset|fable-reset|2x> <yyyy-mm-dd> [hh:mm]
                   Note one, with the moment it ends in your time.
@@ -257,6 +259,29 @@ function fuelText(report, now = Math.floor(Date.now() / 1000)) {
   }
   const width = Math.max(...report.accounts.map((account) => account.name.length));
   return [...lines, '', ...report.accounts.map((account) => fuelAccountLine(account, width, now))].join('\n');
+}
+
+const CODEX_WINDOWS = { 300: '5-hour', 1440: 'daily', 10080: 'weekly' };
+const codexWindow = (minutes) => CODEX_WINDOWS[minutes] ?? (minutes ? `${Math.round(minutes / 60)}-hour` : 'use');
+
+/** The Codex account as a person reads it, below the Claude ones. */
+function codexText(reading, now = Math.floor(Date.now() / 1000)) {
+  const { plan, windows = [], allowed, freeResets, readAt, problem } = reading;
+  const parts = windows.map(({ limit, minutes, used, resets }) => {
+    const label = `${limit ? `${limit} ` : ''}${codexWindow(minutes)}`;
+    if (resets !== null && resets <= now) return `${label} 0%`;
+    // An unused limit starts with the next use, so its reset is not a date yet.
+    return `${label} ${Math.round(used)}%${resets && used > 0 ? `, resets ${when(resets)}` : ''}`;
+  });
+  if (freeResets?.count > 0) parts.push(`free resets: ${freeResets.count}${freeResets.firstEnds ? `, first ends ${when(freeResets.firstEnds)}` : ''}`);
+  if (allowed === false) parts.push('cannot be used now');
+  if (readAt && now - readAt > 10 * 60) parts.push(`read ${ago(now - readAt)}`);
+  const pace = codexPace(reading, now);
+  return [
+    `\nCodex${plan ? ` [${plan}]` : ''}  ${parts.join('; ') || 'no reading yet'}`,
+    ...(pace ? [`  Up to ${perHour(pace.rate)} of its ${codexWindow(pace.minutes)} limit per hour lasts until ${when(pace.until)}.`] : []),
+    ...(problem ? [`  ! ${problem}`] : []),
+  ].join('\n');
 }
 
 /** The reminder of an offer about to be lost, or of a reset worth taking now. */
@@ -572,7 +597,7 @@ try {
       console.log('No accounts saved. Run: cc-account save <name>');
       break;
     }
-    await takeStock(paths);
+    const [codex] = await Promise.all([refreshCodex(paths), takeStock(paths)]);
     const now = Math.floor(Date.now() / 1000);
     const readings = readUsage(paths);
     const ranking = new Map((rotationOutlook(paths, now)?.accounts ?? []).map((ranked) => [ranked.name, ranked]));
@@ -584,6 +609,7 @@ try {
         `${marker} ${accountName.padEnd(width)}  ${readingLabel(readings[accountName], now)}${verdictLabel(ranking.get(accountName))}`,
       );
     }
+    if (codex) console.log(codexText(codex, now));
     const question = rotationQuestion(paths, active);
     if (question) console.log(`\n! ${questionText(question, now)}`);
     break;
@@ -595,9 +621,11 @@ try {
       await keepUp(paths);
       break;
     }
-    await refreshUsage(paths);
     if (listAccounts(paths).length === 0) die('No accounts saved. Run: cc-account save <name>');
+    // A model of Claude's asked for by name leaves Codex out of the question.
+    const [codex] = await Promise.all([name ? null : refreshCodex(paths), refreshUsage(paths)]);
     console.log(fuelText(fuelReport(paths, { model: name })));
+    if (codex) console.log(codexText(codex));
     break;
   }
 

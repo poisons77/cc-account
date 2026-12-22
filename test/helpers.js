@@ -7,22 +7,20 @@ import { resolvePaths } from '../src/paths.js';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fakeClaude = path.join(here, 'fixtures', 'fake-claude.js');
+export const fakeCodex = path.join(here, 'fixtures', 'fake-codex.js');
 export const recordArgs = path.join(here, 'fixtures', 'record-args.js');
 
 /**
- * Put a fake `claude` on PATH. On Windows it has to be a .cmd, which is the
- * shape execFileSync cannot spawn directly - so this also exercises the
- * shell fallback in authStatus rather than working around it.
+ * Put a fake `command`, run by `script`, in a folder of PATH. On Windows it has to be a .cmd, which is
+ * the shape execFileSync cannot spawn directly - so this also exercises the shell the real one needs.
  */
-function installShim(dir) {
+export function installShim(dir, command, script) {
   fs.mkdirSync(dir, { recursive: true });
   if (process.platform === 'win32') {
-    const shim = path.join(dir, 'claude.cmd');
-    fs.writeFileSync(shim, `@node "${fakeClaude}" %*\r\n`);
+    fs.writeFileSync(path.join(dir, `${command}.cmd`), `@node "${script}" %*\r\n`);
     return;
   }
-  const shim = path.join(dir, 'claude');
-  fs.writeFileSync(shim, `#!/bin/sh\nexec node "${fakeClaude}" "$@"\n`, { mode: 0o755 });
+  fs.writeFileSync(path.join(dir, command), `#!/bin/sh\nexec node "${script}" "$@"\n`, { mode: 0o755 });
 }
 
 /**
@@ -33,7 +31,7 @@ function installShim(dir) {
 export function sandbox() {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-account-test-'));
   const binDir = path.join(root, 'bin');
-  installShim(binDir);
+  installShim(binDir, 'claude', fakeClaude);
 
   const saved = {
     CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR,
@@ -46,6 +44,8 @@ export function sandbox() {
     FAKE_RENEW_MS: process.env.FAKE_RENEW_MS,
     FAKE_LINGER_MS: process.env.FAKE_LINGER_MS,
     CC_ACCOUNT_API_BASE: process.env.CC_ACCOUNT_API_BASE,
+    CODEX_HOME: process.env.CODEX_HOME,
+    FAKE_CODEX: process.env.FAKE_CODEX,
   };
 
   process.env.CLAUDE_CONFIG_DIR = path.join(root, 'config');
@@ -54,6 +54,8 @@ export function sandbox() {
   process.env.CC_ACCOUNT_CONFIG = path.join(root, 'settings', 'config.json');
   // A closed port: a test that forgets its own server must never reach Anthropic.
   process.env.CC_ACCOUNT_API_BASE = 'http://127.0.0.1:9';
+  // Not there until a test makes it, so the computer's own Codex is never started.
+  process.env.CODEX_HOME = path.join(root, 'codex');
   process.env.PATH = `${binDir}${path.delimiter}${saved.PATH}`;
 
   const tmp = path.join(root, 'tmp');
@@ -66,6 +68,7 @@ export function sandbox() {
     root,
     tmp,
     paths,
+    binDir,
     restore() {
       for (const [key, value] of Object.entries(saved)) {
         if (value === undefined) delete process.env[key];

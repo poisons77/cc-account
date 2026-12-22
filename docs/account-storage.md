@@ -130,6 +130,10 @@ a session with the plugin or the status line is open. Each account is asked at m
 however many sessions there are, less while the status line reads it, and ever less often while Anthropic
 refuses. Neither runs inside a session's own work. Everything else is Claude Code's.
 
+When Codex is used on the computer, `fuel` and `status` start `codex app-server` and ask it how full its account is, at
+most once every three minutes. Codex makes the request to OpenAI with its own login, which cc-account never opens.
+`codex.json` keeps the last answer, without the account's id.
+
 ## Which accounts can be switched
 
 | Mode | Login | Identity lives in | Switchable |

@@ -4,6 +4,13 @@ Every release since 0.4.0 is also on [GitHub Releases](https://github.com/poison
 and every release on npm as [`cc-account`](https://www.npmjs.com/package/cc-account). The plugin
 carries the same version: `/plugin update cc-account` to get it.
 
+## Unreleased
+
+**Added**
+
+- `fuel` and `status` show the Codex account of this computer too: how full each of its limits is, when they reset, its
+  free resets, and the pace that lasts. Codex's own program is asked; its login is never opened.
+
 ## 0.16.0 - 2026-12-22
 
 **Changed**
