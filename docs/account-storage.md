@@ -46,6 +46,8 @@ rest lives in `~/.claude`.
     connectors.json      cached list of the account's claude.ai connectors
     lane/                a second login of the account, once a connector is attached
   claude-ai-off.json     the claude.ai connectors cc-account turned off, served by a copy
+  usage.json             last reading of each account and a week of its percentage, no token in it
+  offers.json            free resets and boosts you noted
 ```
 
 `meta.json` is the index. The active account is the one whose email matches
@@ -117,10 +119,12 @@ authorization headers of a claude.ai connector or an added server, and `cc-accou
 Claude in Chrome. Claude Code renews the lane's tokens when its servers connect, and cc-account asks
 for that shortly before a token ends.
 
-The one request cc-account makes itself lists an account's claude.ai connectors from Anthropic, read
-only, with the lane's token. It runs when connectors are listed afresh or attached, and once a day
-per account with a lane in a background process the plugin starts, never inside a session's own
-work. Everything else is Claude Code's.
+cc-account makes two requests itself, both to Anthropic and read only. One lists an account's claude.ai
+connectors with the lane's token: when connectors are listed afresh or attached, and once a day per
+account with a lane. The other reads how full each account is, with the lane's token or the live login:
+when `fuel` runs, and about every five minutes while a session with the plugin is open, once per
+account however many sessions there are. The plugin starts both in a background process, never inside a
+session's own work. Everything else is Claude Code's.
 
 ## Which accounts can be switched
 
@@ -147,6 +151,9 @@ another's data. The lane directory is live credentials too: the same rules as th
 
 ## Limits
 
+- `fuel` reads an address Anthropic does not document, so it can stop answering. The last reading is
+  then shown with its age.
+- `fuel` cannot see free resets and boosts, which only claude.ai shows. Note them with `offer`.
 - Lanes are not available on macOS, for the reason `renew` is not: the login would write to the
   shared Keychain.
 - Only connectors an account has set up on claude.ai, HTTP servers added in Claude Code, and Claude in

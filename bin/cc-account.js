@@ -3,6 +3,8 @@ import path from 'node:path';
 import readline from 'node:readline/promises';
 
 import { alerts } from '../src/alerts.js';
+import { fuelReport } from '../src/fuelReport.js';
+import { addOffer, dropOffer, listOffers, WEEKLY_RESET } from '../src/offers.js';
 import { paceOutlook, paceQuestion, paceReadings } from '../src/paceRotation.js';
 import { resolvePaths } from '../src/paths.js';
 import { readRotationState } from '../src/rotationState.js';
@@ -12,6 +14,7 @@ import { readJsonOr } from '../src/jsonFile.js';
 import { assertLaneServes, ensureLane, expiringLanes, laneDir, laneHeaders, renewAhead } from '../src/lanes.js';
 import { chromeServer, runChromeStarter } from '../src/chromeStarter.js';
 import { confinedTo } from '../src/paths.js';
+import { refreshUsage, refreshUsageDue } from '../src/usage.js';
 import {
   attachConnector,
   builtInChromeOn,
@@ -64,6 +67,14 @@ const HELP = `cc-account - switch the active Claude Code account.
   current         Show who is logged in now.
   status          With cc-pace, each account's last saved use, when it resets, when it was
                   read, and whether rotation would switch into it; * marks the active one.
+  fuel [model]    How much to use now and with which account, so that nothing is lost before the
+                  weeks and the free resets end; asks Anthropic how full each account is. With a
+                  model that has a limit of its own, such as fable, the answer is for that model.
+  offer           The free resets and boosts typed in, which only claude.ai shows.
+  offer add <name|all> <weekly-reset|fable-reset|2x> <yyyy-mm-dd> [hh:mm]
+                  Note one, with the moment it ends in your time.
+  offer remove <name|all> <kind>
+                  Take one out. A weekly reset you use is noticed and taken out by itself.
   renew <name>    Sign an account in again through the browser, which resets its expiry.
   browser <name> [command...]
                   The browser renew opens for that account, such as a Chrome profile.
@@ -187,6 +198,62 @@ function readingLabel(seen, now) {
     return `${window} ${Math.round(used)}%, resets ${when(resets)}`;
   });
   return `${parts.join('; ')}  (read ${ago(now - seen.at)})`;
+}
+
+const REFUSALS = {
+  'not-in-rotation': 'not in the rotation',
+  'login-ended': 'login ended',
+  'not-read': 'not read yet',
+};
+const STAGE_REASONS = { 'free-reset': 'its free reset ends first', 'week-ends-first': 'its week ends first' };
+const perHour = (rate) => `${rate.toFixed(1)}%`;
+
+const offerLabel = ({ kind, until }) => `${kind} until ${when(until)}`;
+
+/** One account of the fuel report, in one line: what is used, when it resets, what it holds. */
+function fuelAccountLine({ name: accountName, active, refused, week, fiveHour, models, extra, offers, readAt, problem }, width, now) {
+  const parts = [
+    week && `weekly ${Math.round(week.used)}%, resets ${when(week.resets)}`,
+    fiveHour && `5-hour ${Math.round(fiveHour.used)}%, resets ${when(fiveHour.resets)}`,
+    ...models.map((entry) => `${entry.name} ${Math.round(entry.used)}%`),
+    extra && `extra use ${extra.spent.toFixed(2)}${extra.limit === null ? '' : ` of ${extra.limit.toFixed(2)}`} ${extra.currency}`,
+    ...offers.map(offerLabel),
+    refused && REFUSALS[refused],
+    readAt && now - readAt > 10 * 60 && `read ${ago(now - readAt)}`,
+  ].filter(Boolean);
+  return `${active ? '*' : ' '} ${accountName.padEnd(width)}  ${parts.join('; ')}${problem ? `\n    ! ${problem}` : ''}`;
+}
+
+/** The fuel report as a person reads it: the pace, the account, the days ahead, every account. */
+function fuelText(report, now = Math.floor(Date.now() / 1000)) {
+  const lines = [];
+  if (report.stages.length === 0) {
+    lines.push(report.freeAt ? `Nothing left to use now. Next: ${when(report.freeAt)}.` : 'No account can be used now.');
+  } else {
+    lines.push(`Use ${report.account} now, ${report.model ? `with ${report.model}, ` : ''}at ${perHour(report.rate)} of its week per hour. Up to ${perHour(report.most)} lasts until ${when(report.until)}.`);
+    lines.push(
+      report.using === null
+        ? 'The last hour is not measured yet: ask again in an hour.'
+        : `The last hour used ${perHour(report.using)}: ${Math.abs(report.free) < 0.1 ? 'keep this pace.' : report.free > 0 ? `${perHour(report.free)} an hour more is free.` : `slow down by ${perHour(-report.free)} an hour.`}`,
+    );
+    lines.push('');
+    for (const stage of report.stages) {
+      lines.push(
+        stage.kind === 'reset'
+          ? `  ${when(stage.from)}  use the free weekly reset of ${stage.account}`
+          : `  ${when(stage.from)}  use ${stage.account}: ${STAGE_REASONS[stage.reason]}`,
+      );
+    }
+  }
+  const width = Math.max(...report.accounts.map((account) => account.name.length));
+  return [...lines, '', ...report.accounts.map((account) => fuelAccountLine(account, width, now))].join('\n');
+}
+
+/** The reminder of an offer about to be lost, or of a reset worth taking now. */
+function offerText({ account, kind, until, full }) {
+  const what = kind === WEEKLY_RESET ? 'free weekly reset' : `free ${kind.replace('-', ' ')}`;
+  const why = full ? `'${account}' is full` : `The ${what} of '${account}' ends ${when(until)}`;
+  return `${why}: ${full ? `use its ${what}` : 'use it'} on claude.ai, Settings > Usage.`;
 }
 
 const VERDICTS = { spent: 'spent', login: 'login ending' };
@@ -510,6 +577,35 @@ try {
     break;
   }
 
+  case 'fuel': {
+    await refreshUsage(paths);
+    // Started by a session's minute poll to keep the readings going: nobody reads an answer.
+    if (flags.has('--refresh')) break;
+    if (listAccounts(paths).length === 0) die('No accounts saved. Run: cc-account save <name>');
+    console.log(fuelText(fuelReport(paths, { model: name })));
+    break;
+  }
+
+  case 'offer': {
+    const [action, target, kind, date, time] = rest;
+    if (!action) {
+      const offers = listOffers(paths);
+      if (offers.length === 0) console.log('No offers noted. Add one: cc-account offer add <name|all> weekly-reset 2026-12-25 15:59');
+      for (const offer of offers) console.log(`${offer.account}  ${offerLabel(offer)}`);
+      break;
+    }
+    if (!['add', 'remove'].includes(action) || !target || !kind) {
+      die('Usage: cc-account offer [add <name|all> <kind> <yyyy-mm-dd> [hh:mm] | remove <name|all> <kind>]');
+    }
+    const targets = target === 'all' ? listAccounts(paths).map((account) => account.name) : [target];
+    for (const account of targets) {
+      const offer = action === 'add' ? addOffer(paths, account, kind, date, time) : dropOffer(paths, account, kind);
+      if (offer) console.log(`${action === 'add' ? 'Noted' : 'Removed'}: ${account}  ${offerLabel(offer)}`);
+      else console.log(`'${account}' has no ${kind} noted.`);
+    }
+    break;
+  }
+
   case 'current': {
     const status = authStatus();
     if (!status?.loggedIn) die('Logged out.');
@@ -688,6 +784,7 @@ try {
       // its own: a lane token due for renewal is renewed by a detached process, a few times a day.
       for (const { name: account, server } of laneTokens(paths)) renewAhead(paths, account, server);
       autoConnectDue(paths);
+      refreshUsageDue(paths);
       const state = alerts(paths);
       console.log(
         JSON.stringify({
@@ -695,6 +792,7 @@ try {
           logins: state.logins.map(({ meta, ...account }) => ({ ...account, text: expiryWarning({ meta, ...account }) })),
           hold: state.hold && { ...state.hold, text: holdText(state.hold) },
           forecast: state.forecast && { ...state.forecast, text: forecastLine(state.forecast) },
+          offers: state.offers.map((offer) => ({ ...offer, text: offerText(offer) })),
           question: state.question && { ...state.question, text: questionText(state.question) },
         }),
       );

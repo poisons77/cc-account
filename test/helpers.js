@@ -52,6 +52,8 @@ export function sandbox() {
   process.env.CC_ACCOUNT_HOME = path.join(root, 'store');
   // Never the real cc-pace config: add and save would write its rotation list.
   process.env.CC_PACE_CONFIG = path.join(root, 'cc-pace', 'config.json');
+  // A closed port: a test that forgets its own server must never reach Anthropic.
+  process.env.CC_ACCOUNT_API_BASE = 'http://127.0.0.1:9';
   process.env.PATH = `${binDir}${path.delimiter}${saved.PATH}`;
 
   const tmp = path.join(root, 'tmp');

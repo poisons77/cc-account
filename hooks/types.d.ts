@@ -47,6 +47,8 @@ export type SettingsMenu = {
 export type Alerts = {
   logins: { name: string; level: 'expired' | 'urgent' | 'warn'; text: string }[]
   hold: { text: string } | null
+  /** Free resets to take now, before they are lost or because the account is full. */
+  offers: { text: string }[]
   /** What cc-pace's rotation stopped to ask; it waits for a person. */
   question: { text: string; at: number } | null
   notices: boolean

@@ -4,6 +4,21 @@ Every release since 0.4.0 is also on [GitHub Releases](https://github.com/poison
 and every release on npm as [`cc-account`](https://www.npmjs.com/package/cc-account). The plugin
 carries the same version: `/plugin update cc-account` to get it.
 
+## Unreleased
+
+**Added**
+
+- `fuel` says how much to use now and with which account, so that no week and no free reset ends with
+  something left in it, and lists which account to use when over the coming days. It reads how full
+  each account is from Anthropic, so headless runs, other machines and claude.ai count too, and it
+  needs no cc-pace. Accounts other than the live one are read through their lane.
+- `offer` notes the free resets and boosts only claude.ai shows, with the moment they end. With the
+  plugin, sessions are told when a reset is worth taking; one you take is removed by itself.
+
+**Changed**
+
+- `fuel` and `offer` cannot be used as names for new accounts.
+
 ## 0.10.0 - 2026-11-30
 
 **Added**

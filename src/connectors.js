@@ -4,6 +4,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 import { accountDir, listAccounts, requireSnapshot, runClaude } from './accounts.js';
+import { askAnthropic } from './anthropic.js';
 import { accessToken } from './credentials.js';
 import { readJsonIfPresent, readJsonOr, writeJsonAtomic } from './jsonFile.js';
 import { ensureLane, laneBlob, laneDir, laneHeaders, lanePaths, laneStatus, refuseUnsafeName } from './lanes.js';
@@ -22,8 +23,7 @@ import { confinedTo } from './paths.js';
  */
 
 const PROXY = 'https://mcp-proxy.anthropic.com/v1/mcp';
-// The list request is the one network request cc-account makes: only when connectors are listed
-// afresh or attached, never while a session works.
+// Asked only when connectors are listed afresh or attached, and by the daily pass.
 const LIST_PATH = '/v1/mcp_servers?limit=1000';
 const LIST_HEADERS = { 'anthropic-version': '2023-06-01', 'anthropic-beta': 'mcp-servers-2025-12-04' };
 const CHROME = { slug: 'chrome', label: 'Claude in Chrome', kind: 'chrome' };
@@ -64,23 +64,12 @@ function attachedFor(entry) {
   return at >= 0 && args.includes('cc-account') ? (args[at + 1] ?? null) : null;
 }
 
-/**
- * Where the list may be asked: Anthropic, or a test server on this machine. The request carries the
- * lane's claude.ai token, which no other host may ever receive.
- */
-function listUrl(paths) {
-  const url = new URL(`${paths.apiBase}${LIST_PATH}`);
-  const anthropic = url.origin === 'https://api.anthropic.com';
-  const loopback = url.protocol === 'http:' && ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname);
-  if (!anthropic && !loopback) throw new Error(`Refusing to send a login to ${url.origin}: only Anthropic lists connectors.`);
-  return url;
-}
-
 /** The claude.ai connectors of the account, asked of Anthropic with the lane's token, and cached. */
 async function fetchClaudeConnectors(paths, name) {
-  const url = listUrl(paths);
-  const { Authorization } = laneHeaders(paths, name);
-  const response = await fetch(url, { headers: { ...LIST_HEADERS, Authorization } });
+  const response = await askAnthropic(paths, LIST_PATH, {
+    authorization: () => laneHeaders(paths, name).Authorization,
+    headers: LIST_HEADERS,
+  });
   if (!response.ok) {
     throw new Error(`Anthropic did not list the connectors of '${name}' (HTTP ${response.status}).`);
   }

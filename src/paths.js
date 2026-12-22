@@ -41,6 +41,11 @@ export function resolvePaths(
     autoConnectLog: path.join(store, 'auto-connect.json'),
     // Touched when the daily pass starts, so the minute poll starts it once a day at most.
     autoConnectTried: path.join(store, '.auto-connect-tried'),
+    // How full each account is, as last read from Anthropic, and when a session last asked for it.
+    usage: path.join(store, 'usage.json'),
+    usageTried: path.join(store, '.usage-tried'),
+    // Free resets and boosts the person typed in, since only claude.ai shows them.
+    offers: path.join(store, 'offers.json'),
     paceConfig,
     // cc-pace's rotation engine state, beside its config: the account ranking `rotate` follows.
     paceState: path.join(path.dirname(paceConfig), 'rotation-state.json'),

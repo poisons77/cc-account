@@ -81,7 +81,7 @@ const CONNECTORS = [
 const ATTACHED = "Connected 'gmail-work'. New sessions have it; in a running one, run /mcp."
 const TERMINAL = "Sign in 'tracker' made in a terminal:\n  claude mcp login tracker-work\n  claude mcp list"
 
-const QUIET = { logins: [], hold: null, notices: true }
+const QUIET = { logins: [], hold: null, offers: [], notices: true }
 const HOLD = { text: "All accounts are out of quota: hold off on new work. 'work' frees up Sun 8 Nov 07:00." }
 
 type Engine = Parameters<Parameters<typeof test>[1]>[1]
@@ -279,6 +279,18 @@ function toasts(on: Engine) {
   })
   return shown
 }
+
+test('a free reset to take is toasted once, not at every poll', async ($, on) => {
+  const clock = mock.clock(on)
+  const offer = { text: "'work' is full: use its free weekly reset on claude.ai, Settings > Usage." }
+  engine(on, { alerts: () => ({ ...QUIET, offers: [offer] }) })
+  const shown = toasts(on)
+
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await clock.settle()
+  await clock.advance(60_000)
+  expect(shown).toEqual([offer.text])
+})
 
 for (const surface of ['terminal', 'desktop'] as const) {
   test(`every session is told when all accounts run out, and again when one is back (${surface})`, async ($, on) => {

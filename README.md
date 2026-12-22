@@ -54,6 +54,7 @@ Restart the session; the command registers at startup:
 /cc-account current      re-sync identity after a manual /login
 /cc-account add work     sign a new account in through the browser and save it
 /cc-account renew work   sign that account in again through the browser
+/cc-account fuel         how much to use now, and with which account
 /cc-account config       open the settings menu: arrows move, Enter opens, Esc goes back
 /cc-account connect gmail-work
                          give every session the gmail of work, as gmail-work
@@ -250,6 +251,38 @@ the red band for its last hour. `cc-account lane work` signs it in again.
 
 What a lane stores and the one request it makes: [`docs/account-storage.md`](docs/account-storage.md).
 
+## How much to use now
+
+`fuel` asks Anthropic how full each account is and plans the days ahead, so that no week and no free
+reset ends with something left in it:
+
+```console
+$ cc-account fuel
+Use work now, at 2.8% of its week per hour. Up to 3.9% lasts until Sun 27 Dec 23:00.
+The last hour used 1.1%: 1.7% an hour more is free.
+
+  Tue 22 Dec 12:08  use work: its free reset ends first
+  Thu 24 Dec 15:53  use the free weekly reset of work
+  Thu 24 Dec 15:53  use personal: its week ends first
+
+* work      weekly 6%, resets Sun 27 Dec 23:00; Fable 0%; weekly-reset until Thu 24 Dec 16:00
+  personal  weekly 86%, resets Sun 27 Dec 07:00; Fable 0%
+```
+
+The first pace is the slowest one that loses nothing, the second the fastest one that never runs dry.
+The reading comes from Anthropic, so it holds every use of the account: headless runs, other machines
+and claude.ai included, with or without cc-pace. An account other than the live one is read through
+its lane: `cc-account lane <name>`. The switching limits of `config` are respected.
+
+Free resets and boosts show only on claude.ai, under Settings > Usage, so note them once:
+
+```console
+$ cc-account offer add all weekly-reset 2026-12-25 15:59
+```
+
+With the plugin, every session is told when a free reset is worth taking: when its account is full, or
+on its last day. A weekly reset you take is noticed and removed from the list by itself.
+
 ## Commands
 
 | Command | Effect |
@@ -262,6 +295,8 @@ What a lane stores and the one request it makes: [`docs/account-storage.md`](doc
 | `list` | Show snapshots and when each login expires; `*` marks the active one. With cc-pace, also each account's use and the forecast for all of them. |
 | `current` | Show who is logged in now, and re-publish it after a manual `/login`. |
 | `status` | With cc-pace, each account's last saved use, when each window resets, how long ago it was read, and whether rotation would switch into it; `*` marks the active one. |
+| `fuel [model]` | How much to use now and with which account, so nothing is lost before the weeks and the free resets end. With a model that has a limit of its own, such as `fable`, the plan is for that model. |
+| `offer` | List the free resets and boosts noted. `offer add <name\|all> <weekly-reset\|fable-reset\|2x> <yyyy-mm-dd> [hh:mm]` notes one, `offer remove <name\|all> <kind>` takes one out. |
 | `renew <name>` | Sign that account in again through the browser, resetting its expiry. |
 | `browser <name> [command]` | Set the browser `renew` opens for that account; no command shows it, `--reset` returns to a private window. |
 | `lane <name>` | Sign in the lane of that account, a second login that serves its connectors; run again to renew it. |
@@ -273,7 +308,7 @@ What a lane stores and the one request it makes: [`docs/account-storage.md`](doc
 | `config` | Show the rotation, notice and sign-in settings. `config set <key> <value>` changes one; the plugin's `/cc-account config` is the same list as a menu. |
 | `--creds-only` | Swap tokens only, leaving `oauthAccount` untouched. |
 
-`rotate`, `current`, `status`, `renew`, `add`, `remove`, `config`, `lane`, `connectors`, `connect` and `disconnect` cannot be used as account names. `save` refuses them, so the
+`rotate`, `current`, `status`, `renew`, `add`, `remove`, `config`, `lane`, `connectors`, `connect`, `disconnect`, `share`, `unshare`, `fuel` and `offer` cannot be used as account names. `save` refuses them, so the
 `/cc-account` slash command can treat them as subcommands without ever hiding an account.
 
 `save` also refuses a name whose snapshot already holds a different email, so one account's token
@@ -291,10 +326,10 @@ to go; cc-account switches and keeps logins alive.**
 | cc-account | Saves, switches, renews and adds accounts; warns before a login ends; `rotate` picks the account switched away from longest ago. | `rotate` follows cc-pace's ranking; `list` adds each account's use and the forecast for all of them; `status` shows each account's last reading; every session hears when all accounts run out, when work can resume, and when rotation stops to ask. |
 | cc-pace | Shows usage, pace and burn in the status line. | Switches accounts by itself before one runs dry, skips any login in its last hour, and forecasts whether the quota of all accounts lasts until the resets. |
 
-Each holds what the other cannot see. cc-account never sees usage: it reads local files and asks
-`claude auth status` who is logged in. The rate-limit windows arrive in the Claude Code status line
-payload, which is cc-pace's input - and that payload carries no account identity, which cc-account
-publishes on every switch, with the date each login ends.
+Each holds what the other does not. The rate-limit windows arrive in the Claude Code status line
+payload at every render, which is cc-pace's input - and that payload carries no account identity, which
+cc-account publishes on every switch, with the date each login ends. `fuel` reads usage from Anthropic
+on its own and needs no cc-pace.
 
 ```
 * work      me@company.com  [max]  weekly 8%, resets Sun 8 Nov 07:00  login expires in 7d
@@ -377,6 +412,8 @@ Setup, the identity file this publishes, and the limits: [`docs/rotation.md`](do
     meta.json            email, plan, authMethod, savedAt, browser
     lane/                second login, only when connectors are attached
     connectors.json      cached list of the account's claude.ai connectors
+  usage.json             last reading of each account, for `fuel`
+  offers.json            free resets and boosts you noted
 ```
 
 `meta.json` is the index: the active account is the one whose email matches

@@ -18,7 +18,7 @@ const CLI_MS = 2 * 60 * 1000
 // are RESERVED_NAMES in src/accounts.js, so no account can carry one.
 const SUBCOMMANDS = new Set([
   'rotate', 'current', 'status', 'renew', 'add', 'remove', 'config',
-  'lane', 'connectors', 'connect', 'disconnect', 'share', 'unshare',
+  'lane', 'connectors', 'connect', 'disconnect', 'share', 'unshare', 'fuel', 'offer',
 ])
 // These may wait for a sign-in in the browser; connect does when the account has no lane yet.
 const BROWSER_SUBCOMMANDS = new Set(['renew', 'add', 'lane', 'connect'])
@@ -43,8 +43,8 @@ const menu = atom(
 )
 const alerts = atom(
   { plugin: 'cc-account', key: 'alerts' } as const,
-  { logins: [], hold: null, question: null, notices: true } as Alerts,
-  { shape: 'alerts-2' },
+  { logins: [], hold: null, offers: [], question: null, notices: true } as Alerts,
+  { shape: 'alerts-3' },
 )
 
 function cli($: EngineInterface, argv: string[], timeoutMs = CLI_MS) {
@@ -203,6 +203,10 @@ async function refresh($: EngineInterface) {
   if (next.question && next.question.at !== previous?.question?.at) {
     $.ui.toast(next.question.text, { timeoutMs: NOTICE_MS })
   }
+  const known = new Set((previous?.offers ?? []).map(offer => offer.text))
+  for (const offer of next.offers) {
+    if (!known.has(offer.text)) $.ui.toast(offer.text, { timeoutMs: NOTICE_MS })
+  }
   if (next.hold && !previous?.hold) $.ui.toast(next.hold.text, { timeoutMs: NOTICE_MS })
   if (!next.hold && previous?.hold) $.ui.toast(RESUMED, { timeoutMs: NOTICE_MS })
 }
@@ -215,9 +219,9 @@ export const register: Register = on => {
     await $.command.register({
       name: COMMAND,
       description:
-        'Switch the active Claude Code account, rotate to the next one, add, renew or remove a login, change the rotation settings, choose the connectors each account carries, or show which is in use and what each account has left',
+        'Switch the active Claude Code account, rotate to the next one, add, renew or remove a login, change the rotation settings, choose the connectors each account carries, show which is in use and what each account has left, or how much to use now and on which account',
       argumentHint:
-        '[rotate | current | status | config | connectors | connect connector-account | disconnect connector-account | lane account | add [account-name] | renew account-name | remove account-name | account-name]',
+        '[rotate | current | status | fuel | offer | config | connectors | connect connector-account | disconnect connector-account | lane account | add [account-name] | renew account-name | remove account-name | account-name]',
     })
     return started
   })

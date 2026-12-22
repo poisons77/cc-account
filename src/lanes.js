@@ -15,6 +15,7 @@ import {
 } from './accounts.js';
 import { accessToken, refreshTokenExpiry } from './credentials.js';
 import { readJsonOr, writeFileAtomic } from './jsonFile.js';
+import { takeLock } from './lock.js';
 import { confinedTo } from './paths.js';
 
 /**
@@ -192,37 +193,6 @@ const triedFile = (paths, name) => path.join(laneDir(paths, name), '.renew-tried
 
 const sleep = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
-const isStale = (file) => Date.now() - fs.statSync(file).mtimeMs > LOCK_STALE_MS;
-
-/**
- * Take the lock, or false when another renewal holds it. A lock a crash left is first moved aside
- * under a name of this process's own: only one of two processes finding it can move it, and a
- * fresh lock moved by mistake is put back.
- */
-function takeLock(file) {
-  for (let attempt = 0; attempt < 2; attempt += 1) {
-    try {
-      fs.closeSync(fs.openSync(file, 'wx', 0o600));
-      return true;
-    } catch (error) {
-      if (error.code !== 'EEXIST') throw error;
-    }
-    const aside = `${file}.${process.pid}-${Date.now()}`;
-    try {
-      if (!isStale(file)) return false;
-      fs.renameSync(file, aside);
-      if (!isStale(aside)) {
-        if (!fs.existsSync(file)) fs.renameSync(aside, file);
-        return false;
-      }
-      fs.rmSync(aside, { force: true });
-    } catch {
-      /* released or taken over meanwhile: try again */
-    }
-  }
-  return false;
-}
-
 /**
  * Have Claude Code renew the lane's tokens: by connecting `server` when given, else every server of
  * the lane, which renews the claude.ai login with them. Nothing when another renewal of the lane is
@@ -232,7 +202,7 @@ export function renewLane(paths, name, server) {
   // A sign-in in progress writes the same files; a renewal then could undo it.
   if (fs.existsSync(signingInFile(paths, name))) return false;
   const file = lockFile(paths, name);
-  if (!takeLock(file)) return false;
+  if (!takeLock(file, LOCK_STALE_MS)) return false;
   try {
     // Never killed: one stopped halfway could leave the lane on a refresh token already replaced.
     runClaude(server ? ['mcp', 'get', server] : ['mcp', 'list'], {

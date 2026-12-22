@@ -111,6 +111,23 @@ export function modeOf(rotation) {
   return 'off';
 }
 
+/**
+ * Up to what percent of a window an account may be used, as a function of the seconds left in it:
+ * its own bar where it sets one, else the shared one, and 100 for a window rotation does not watch.
+ */
+export function barOf(rotation, name, key) {
+  const shared = rotation && windowsOf(rotation)[key];
+  if (!shared) return () => 100;
+  const { at, lateAt, lateWithinSecs = DEFAULT_LATE_WITHIN } = { ...shared, ...overridesOf(rotation, name)[key] };
+  return (secsLeft) => (lateAt !== undefined && secsLeft <= lateWithinSecs ? Math.max(at, lateAt) : at);
+}
+
+/** Whether the rotation may use the account: every one, unless a list or a pair names others. */
+export const inRotation = (rotation, name) => {
+  const members = membersOf(rotation, modeOf(rotation));
+  return members.length === 0 || members.includes(name);
+};
+
 const saved = (paths) => listAccounts(paths).map((account) => account.name);
 
 /** The rotation block a mode needs, keeping every other setting already chosen. */
