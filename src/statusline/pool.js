@@ -1,7 +1,7 @@
 // How long the accounts in rotation last together, judged on how this person actually works.
 //
 // One account's window average cannot answer it: rotation makes every account's own series a run
-// of bursts and stops. The pool has one burn, though - whatever the active account spends - and one
+// of bursts and stops. The pool has one burn, though - whatever its accounts spend - and one
 // person behind it, who sleeps. So the forecast splits in two:
 //
 //   level    what the pool burns per hour of work, recent hours weighted most (half-life 3 hours)
@@ -16,7 +16,6 @@
 import { closeSync, fstatSync, openSync, readSync } from 'node:fs';
 import { join } from 'node:path';
 import { resolvePaths } from '../paths.js';
-import { IMPLAUSIBLE_PCT_PER_SEC } from './burn.js';
 
 const HOUR = 3600;
 const DAY = 86400;
@@ -45,31 +44,22 @@ export const promptHistoryPath = () =>
   join(resolvePaths().configDir, 'history.jsonl');
 
 /**
- * Adds what the active account spent since the last reading to the hour it was spent in.
- *
- * Only a climb on the same account and the same window counts. A lower reading is a stale one from
- * an idle session; a new account or a rolled window starts a new baseline; a climb too steep to be
- * real means the baseline was stale - each of those moves the baseline and counts nothing.
- *
- * @param {{since?:number, last?:object, hours?:Object<string,number>}|undefined} ledger
- * @returns the same ledger when nothing changed, so the caller can skip the write.
+ * What all accounts together spent in each hour, from their trails of `[unix seconds, percent]`, and
+ * since when that is known. A percentage that fell is a new week or a reset, and what it shows was
+ * spent since. Undefined without a reading.
  */
-export function recordUsage(ledger, account, limit, now) {
-  if (!account || !limit || typeof limit.used_percentage !== 'number' || !limit.resets_at) return ledger;
-  const used = limit.used_percentage;
-  const prior = ledger?.last;
-  const hours = { ...(ledger?.hours ?? {}) };
-  const since = ledger?.since ?? now;
-  const sameWindow = prior && prior.account === account && prior.resets === limit.resets_at;
-
-  if (sameWindow && used <= prior.used) return ledger;
-  const span = sameWindow ? now - prior.t : 0;
-  if (sameWindow && span > 0 && (used - prior.used) / span <= IMPLAUSIBLE_PCT_PER_SEC) {
-    spread(hours, used - prior.used, prior.t, now);
+export function ledgerOf(trails) {
+  const starts = trails.flatMap((trail) => (trail.length > 0 ? [trail[0][0]] : []));
+  if (starts.length === 0) return undefined;
+  const hours = {};
+  for (const trail of trails) {
+    trail.slice(1).forEach(([at, used], index) => {
+      const [before, prior] = trail[index];
+      const spent = used >= prior ? used - prior : used;
+      if (spent > 0) spread(hours, spent, before, at);
+    });
   }
-  const oldest = hourOf(now) - KEEP_DAYS * 24;
-  for (const key of Object.keys(hours)) if (Number(key) < oldest) delete hours[key];
-  return { since, last: { account, used, resets: limit.resets_at, t: now }, hours };
+  return { since: Math.min(...starts), hours };
 }
 
 /** Splits an amount across the hours between two readings, in proportion to the time in each. */

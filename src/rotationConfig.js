@@ -1,9 +1,10 @@
 import { readJsonIfPresent, readJsonOr, writeJsonAtomic } from './jsonFile.js';
+import { readRotationState } from './rotationState.js';
 
 /**
- * How old the ranking may be before `rotate` stops trusting it. The engine in src/statusline rewrites it at least
- * every ten minutes while any session renders; older than this, nothing has rendered for hours and
- * the usage it was built from no longer describes the accounts.
+ * How old the ranking may be before `rotate` stops trusting it. It is made anew after each reading, every
+ * few minutes while anything runs; older than this, nothing has run for hours and the usage it was
+ * built from no longer describes the accounts.
  */
 export const RANKING_MAX_AGE_SECS = 6 * 3600;
 
@@ -11,24 +12,14 @@ const fresh = (published, now) =>
   typeof published?.at === 'number' && now - published.at <= RANKING_MAX_AGE_SECS;
 
 /**
- * What the rotation last published about every account: its ranking, best first, eligible or not, and
- * its forecast of when the quota of all accounts together runs out (null when it has none). Null
- * when there is no ranking or it is too old to act on. The engine owns the judgement - usage, pace,
- * resets and login expiry are all its inputs - and this reads the answer rather than recomputing it.
+ * What src/outlook.js last published about every account: the ranking, best first, eligible or not, and
+ * the forecast of when the quota of all accounts together runs out (null when it has none). Null
+ * when there is no ranking or it is too old to act on.
  */
 export function rotationOutlook(paths, now = Math.floor(Date.now() / 1000)) {
-  const { ranking, forecast } = readJsonOr(paths.lineState, {}) ?? {};
+  const { ranking, forecast } = readJsonOr(paths.outlook, {}) ?? {};
   if (!Array.isArray(ranking?.accounts) || !fresh(ranking, now)) return null;
   return { accounts: ranking.accounts.filter(Boolean), forecast: fresh(forecast, now) ? forecast : null };
-}
-
-/**
- * What the rotation last saved of each account's windows, by name: `{ at, buckets: { [window]: { used,
- * resets } } }`, with `at` the last render that account was live in. Empty without a status line.
- */
-export function rotationReadings(paths) {
-  const { seen } = readJsonOr(paths.lineState, {}) ?? {};
-  return seen && typeof seen === 'object' ? seen : {};
 }
 
 /**
@@ -38,7 +29,7 @@ export function rotationReadings(paths) {
  * ago (`readAt` null for never). Null otherwise - leaving that account answers it.
  */
 export function rotationQuestion(paths, active) {
-  const { ask } = readJsonOr(paths.lineState, {}) ?? {};
+  const { ask } = readRotationState(paths) ?? {};
   return ask && typeof ask === 'object' && active && ask.on === active ? ask : null;
 }
 
@@ -50,7 +41,7 @@ export function rotationRanking(paths, now) {
 
 /**
  * Whether no ranked account can take work: none eligible, and none whose spent window has already
- * reset - the engine re-ranks only when a session renders, so a `freeAt` in the past means free now.
+ * reset - the ranking is made anew only after a reading, so a `freeAt` in the past means free now.
  * Then: the account that frees up first, and the logins only a renewal brings back. Null otherwise.
  */
 export function holdOf(accounts, now) {

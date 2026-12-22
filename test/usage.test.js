@@ -12,7 +12,6 @@ import { fuelReport } from '../src/fuelReport.js';
 import { addOffer, dropOffer, listOffers } from '../src/offers.js';
 import { readRotationState } from '../src/rotationState.js';
 import { updateRotationState } from '../src/rotationState.js';
-import { barOf, inRotation } from '../src/settings.js';
 import { parseUsage, readUsage, refreshUsage } from '../src/usage.js';
 import { login, readJson, sandbox, savedAccount } from './helpers.js';
 
@@ -162,15 +161,70 @@ test('a reading from a week that has ended counts as a new, empty week', needsFi
   assert.deepEqual(work.week, { used: 0, resets: now + 10 * DAY });
 });
 
-test("an account's own bar wins, and a shared late bar still applies near the reset", () => {
-  const rotation = { accounts: ['a', 'b'], buckets: { seven_day: { at: 90, lateAt: 95, lateWithinSecs: 100 } }, perAccount: { a: { seven_day: 85 } } };
-  assert.equal(barOf(rotation, 'a', 'seven_day')(1000), 85);
-  assert.equal(barOf(rotation, 'a', 'seven_day')(50), 95);
-  assert.equal(barOf(rotation, 'b', 'seven_day')(1000), 90);
-  assert.equal(barOf(rotation, 'b', 'five_hour')(50), 100);
-  assert.equal(barOf(undefined, 'b', 'seven_day')(50), 100);
-  assert.equal(inRotation(rotation, 'c'), false);
-  assert.equal(inRotation({ ...rotation, enabled: false }, 'c'), true);
+test('a week that claims to end years from now does not have the plan played that far', { timeout: 10_000 }, () => {
+  fs.writeFileSync(paths.usage, JSON.stringify({ accounts: { work: { windows: { seven_day: { used: 40, resets: now + 20_000 * DAY } }, models: [], readAt: now, trail: [] } } }));
+  const { rate, until } = fuelReport(paths, { now });
+  assert.ok(Math.abs(rate - 60 / 168) < 0.05);
+  assert.equal(until, now + 7 * DAY);
+});
+
+/** What the status line read of 'work' at `at`. */
+const line = (used, at, resets = now + 3 * DAY) => {
+  fs.mkdirSync(path.dirname(paths.lineState), { recursive: true });
+  fs.writeFileSync(paths.lineState, JSON.stringify({ seen: { work: { at, buckets: { seven_day: { used, resets } } } } }));
+};
+const week = () => readUsage(paths).work.windows.seven_day.used;
+
+test("the status line's newer readings count, are kept, and spare Anthropic a question for a while", needsFileBackend, async () => {
+  await refreshUsage(paths, now);
+  line(43, now + 170);
+  assert.equal(week(), 43);
+  await refreshUsage(paths, now + 200);
+  assert.equal(requests.length, 1, 'read by the line half a minute ago');
+  assert.deepEqual(readJson(paths.usage).accounts.work.trail, [[now, 40], [now + 170, 43]]);
+
+  line(44, now + 890);
+  await refreshUsage(paths, now + 901);
+  assert.equal(requests.length, 2, "asked again within a quarter of an hour, for what the line does not see");
+});
+
+test('a lower number from the status line waits for Anthropic, which is asked at once', needsFileBackend, async () => {
+  answer = { status: 200, body: body(60.7) };
+  await refreshUsage(paths, now);
+  line(60, now + 170);
+  assert.equal(week(), 60.7, 'only rounded');
+  line(20, now + 190);
+  assert.equal(week(), 60.7, 'an idle session, or a reset');
+
+  answer = { status: 200, body: body(20.3) };
+  await refreshUsage(paths, now + 200);
+  assert.equal(requests.length, 2);
+  assert.equal(week(), 20.3);
+});
+
+test('without asking, the readings of the status line are still kept', async () => {
+  line(43, now - 10);
+  await refreshUsage(paths, now, { ask: false });
+  assert.equal(requests.length, 0);
+  assert.equal(readJson(paths.usage).accounts.work.windows.seven_day.used, 43);
+});
+
+test('each refusal in a row doubles the wait, up to an hour, and an answer ends it', needsFileBackend, async () => {
+  login(paths, 'work@example.com', { claudeAiOauth: { accessToken: 'live-token', expiresAt: Date.now() + DAY * 1000 } });
+  answer = { status: 429, body: {}, headers: { 'retry-after': '0' } };
+  const waits = [];
+  let at = now;
+  for (let i = 0; i < 6; i++) {
+    const { work } = await refreshUsage(paths, at);
+    waits.push((work.retryAt - at) / 60);
+    at = work.retryAt;
+  }
+  assert.deepEqual(waits, [3, 6, 12, 24, 48, 60]);
+  answer = { status: 200, body: body(40) };
+  await refreshUsage(paths, at);
+  answer = { status: 429, body: {} };
+  const { work } = await refreshUsage(paths, at + 180);
+  assert.equal(work.retryAt, at + 360);
 });
 
 test('the rotation is told which account has a free weekly reset, and when it is gone', needsFileBackend, async () => {

@@ -1,28 +1,25 @@
 import { accountsWithExpiry } from './accounts.js';
-import { fuelPlan, pace, RESET_BAR } from './fuel.js';
+import { barOf, inRotation, windowRooms } from './bars.js';
+import { fuelPlan, pace } from './fuel.js';
 import { boostEnd, listOffers, WEEKLY_RESET } from './offers.js';
 import { readLineConfig } from './rotationConfig.js';
 import { readRotationState } from './rotationState.js';
-import { barOf, inRotation } from './settings.js';
 import { readUsage } from './usage.js';
 
 const WEEK = 7 * 86400;
 
-/** A window as it stands at `now`: one whose reset has passed since the reading is empty again. */
+/** A weekly window as it stands at `now`: one whose reset has passed since the reading is empty again. */
 function current(window, now) {
   if (window.resets > now) return window;
   const weeks = Math.floor((now - window.resets) / WEEK) + 1;
   return { ...window, used: 0, resets: window.resets + weeks * WEEK };
 }
 
-/** Whether a window stands at the limit the account may be used up to. */
-const atBar = (rotation, name, key, window, now) => Boolean(window) && window.used >= barOf(rotation, name, key)(window.resets - now);
-
 /** Why the account cannot be used at all, as a fixed code, or null. */
 function refusal(rotation, { name, expiresAt }, reading, now) {
   if (!inRotation(rotation, name)) return 'not-in-rotation';
   if (expiresAt !== null && expiresAt <= now * 1000) return 'login-ended';
-  return reading?.windows ? null : 'not-read';
+  return reading?.windows?.seven_day ? null : 'not-read';
 }
 
 /**
@@ -33,8 +30,9 @@ function refusal(rotation, { name, expiresAt }, reading, now) {
  * - `rate` and `most`: see `fuelPlan`. `using`: the pace of the last hour, null when not known yet.
  * - `free`: `rate` less `using`: above zero there is more to use, below zero use is too fast.
  * - `account`: the one to use now, or null; `freeAt` then says when one is free again.
- * - `accounts`: each account's reading, with `refused` a fixed code when it cannot be used, and `full`
- *   when it stands at a switching limit now.
+ * - `accounts`: each account's reading, with `refused` a fixed code when it cannot be used, `room` the
+ *   percent left under its tightest switching limit, `full` when there is none, and `freeAt` when the
+ *   last window holding it resets.
  */
 export function fuelReport(paths, { model = null, now = Math.floor(Date.now() / 1000) } = {}) {
   const rotation = readLineConfig(paths, null)?.rotation;
@@ -45,17 +43,25 @@ export function fuelReport(paths, { model = null, now = Math.floor(Date.now() / 
   const accounts = accountsWithExpiry(paths, live.email ?? null).map((account) => {
     const reading = readings[account.name];
     const own = offers.filter((offer) => offer.account === account.name).map(({ kind, until }) => ({ kind, until }));
-    const hasReset = own.some((offer) => offer.kind === WEEKLY_RESET);
-    const week = reading?.windows && current(reading.windows.seven_day, now);
+    const week = reading?.windows?.seven_day ? current(reading.windows.seven_day, now) : null;
     const fiveHour = reading?.windows?.five_hour?.resets > now ? reading.windows.five_hour : null;
+    const rooms = windowRooms(
+      rotation,
+      account.name,
+      { ...reading?.windows, seven_day: week },
+      now,
+      own.find((offer) => offer.kind === WEEKLY_RESET)?.until,
+    );
+    const over = rooms.filter(({ room }) => room <= 0);
     return {
       name: account.name,
       active: account.active,
       refused: refusal(rotation, account, reading, now),
-      full:
-        (atBar(rotation, account.name, 'seven_day', week, now) && (!hasReset || week.used >= RESET_BAR)) ||
-        atBar(rotation, account.name, 'five_hour', fiveHour, now),
-      week: week ?? null,
+      full: over.length > 0,
+      room: Math.round(Math.min(100, ...rooms.map(({ room }) => room))),
+      freeAt: over.length > 0 ? Math.max(...over.map(({ resets }) => resets)) : null,
+      blockedUntil: over.find(({ key }) => key === 'five_hour')?.resets ?? null,
+      week,
       fiveHour,
       models: (reading?.models ?? []).map((entry) => current(entry, now)),
       extra: reading?.extra ?? null,
@@ -68,16 +74,17 @@ export function fuelReport(paths, { model = null, now = Math.floor(Date.now() / 
 
   const usable = accounts.filter((account) => !account.refused);
   const plan = fuelPlan(
-    usable.map(({ name, week, fiveHour, models, offers: own }) => {
+    usable.map(({ name, week, blockedUntil, models, offers: own }) => {
       const limited = model && models.find((entry) => entry.name.toLowerCase() === model.toLowerCase());
       return {
         name,
         used: week.used,
-        resets: week.resets,
+        // No week ends later than that: a damaged date must not have the plan played years ahead.
+        resets: Math.min(week.resets, now + WEEK),
         bar: barOf(rotation, name, 'seven_day'),
         resetBy: own.find((offer) => offer.kind === WEEKLY_RESET)?.until ?? null,
         boostUntil: boostEnd(own),
-        blockedUntil: atBar(rotation, name, 'five_hour', fiveHour, now) ? fiveHour.resets : null,
+        blockedUntil,
         model: limited ? { left: ((100 - limited.used) * limited.share) / 100, share: limited.share } : null,
       };
     }),

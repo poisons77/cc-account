@@ -4,6 +4,29 @@ Every release since 0.4.0 is also on [GitHub Releases](https://github.com/poison
 and every release on npm as [`cc-account`](https://www.npmjs.com/package/cc-account). The plugin
 carries the same version: `/plugin update cc-account` to get it.
 
+## 0.16.0 - 2026-12-22
+
+**Changed**
+
+- One background check decides every automatic switch, whether the status line, the plugin or a program over MCP
+  started it. The status line hands over what it read and shows what was decided.
+- `status`, `list` and `rotate` follow the newest reading of each account, Anthropic's or the status line's, so they are
+  right in headless work too. They show the forecast and the best account without a status line.
+- The forecast counts what every account used, at the same time or not, by any program.
+- `rotate` and automatic switching follow the order of the `fuel` plan.
+- Anthropic is asked less: not while the status line has just read the account, and after a refusal the wait doubles
+  each time, up to an hour.
+- With a primary and a fallback, the return never undoes a switch you made by hand, and the fallback is used only while
+  it has room.
+- `store` and `command` in the `rotation` settings have no effect any more.
+
+**Fixed**
+
+- Without a lane, an account last read by the status line is a target for automatic switching in headless work too.
+- A damaged reset date can no longer keep `fuel` busy for minutes.
+- An automatic switch never undoes one made by hand at the same moment.
+- On Windows, two sessions writing the same file at once no longer make a command fail.
+
 ## 0.15.0 - 2026-12-22
 
 **Changed**

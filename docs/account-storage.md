@@ -47,6 +47,8 @@ rest lives in `~/.claude`.
     lane/                a second login of the account, once a connector is attached
   claude-ai-off.json     the claude.ai connectors cc-account turned off, served by a copy
   usage.json             last reading of each account and a week of its percentage, no token in it
+  outlook.json           the best next account, the forecast, and the hours you work
+  rotation-state.json    which account is live, when each login ends, the last automatic switch
   offers.json            free resets and boosts you noted
   leases.json            which program works on which account over MCP, and what its turns cost
 ```
@@ -123,9 +125,10 @@ for that shortly before a token ends.
 cc-account makes two requests itself, both to Anthropic and read only. One lists an account's claude.ai
 connectors with the lane's token: when connectors are listed afresh or attached, and once a day per
 account with a lane. The other reads how full each account is, with the lane's token or the live login:
-when `fuel` runs, and about every five minutes while a session with the plugin is open, once per
-account however many sessions there are. The plugin starts both in a background process, never inside a
-session's own work. Everything else is Claude Code's.
+when `fuel` runs, when `list`, `status` or `rotate` runs and an account has a lane, and in the background while
+a session with the plugin or the status line is open. Each account is asked at most once every three minutes
+however many sessions there are, less while the status line reads it, and ever less often while Anthropic
+refuses. Neither runs inside a session's own work. Everything else is Claude Code's.
 
 ## Which accounts can be switched
 

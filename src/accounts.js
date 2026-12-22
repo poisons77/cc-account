@@ -355,16 +355,18 @@ const SWITCH_WAIT_MS = 15 * 1000;
  * Swap in a saved account. Deliberately does not require Claude Code to be
  * closed: it re-reads credentials on its next API call. One switch at a time: the live account is
  * named and its token read in two steps, and a second switch between them would file one account's
- * token under another's name.
+ * token under another's name. With `onlyFrom`, nothing moves unless that email is still the live one
+ * once it is this switch's turn, and the answer is `{ superseded: true }`.
  */
 export function useAccount(paths, name, options) {
   requireSnapshot(paths, name);
   return withLockSync(paths.switching, () => swapIn(paths, name, options), { staleMs: SWITCH_STALE_MS, waitMs: SWITCH_WAIT_MS });
 }
 
-function swapIn(paths, name, { credsOnly = false } = {}) {
+function swapIn(paths, name, { credsOnly = false, onlyFrom = null } = {}) {
   const target = requireSnapshot(paths, name);
   const current = authStatus();
+  if (onlyFrom !== null && loggedInEmail(current) !== onlyFrom) return { superseded: true };
 
   if (current?.loggedIn && current.email && current.email === target.email) {
     return { alreadyActive: true, email: current.email };

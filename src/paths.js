@@ -50,7 +50,9 @@ export function resolvePaths(
     // Which program works on which account through the MCP, what it takes, and what its turns cost.
     leases: path.join(store, 'leases.json'),
     lineConfig,
-    // The rotation engine's state, beside its settings: the account ranking `rotate` follows.
+    // Which account comes next and how long all of them last, judged after each reading.
+    outlook: path.join(store, 'outlook.json'),
+    // What the status line read of each account, beside its settings.
     lineState: path.join(path.dirname(lineConfig), 'rotation-state.json'),
     // Where cc-pace keeps the same files, copied once (src/adoptPace.js); null with a config of its own.
     paceDir: env.CC_ACCOUNT_CONFIG ? null : env.CC_PACE_CONFIG ? path.dirname(env.CC_PACE_CONFIG) : path.join(xdg, 'cc-pace'),

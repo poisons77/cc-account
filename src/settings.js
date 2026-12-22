@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 
 import { listAccounts, setBrowser } from './accounts.js';
+import { DEFAULT_GRACE, DEFAULT_LATE_WITHIN, membersOf, modeOf, overridesOf, windowsOf } from './bars.js';
 import { readJsonOr, writeJsonAtomic } from './jsonFile.js';
 import { editRotation, readLineConfig, withoutLimits } from './rotationConfig.js';
 
@@ -32,30 +33,6 @@ const YES_NO = [
   { value: 'off', label: 'no' },
 ];
 
-// The rotation's defaults, so the menu shows what the engine actually does when a key is absent.
-const DEFAULT_AT = 95;
-const DEFAULT_GRACE = 60;
-const DEFAULT_LATE_WITHIN = 36 * HOUR;
-
-/**
- * Every watched window as `{ key: { at, lateAt?, lateWithinSecs? } }`, from any of the shapes
- * the rotation accepts: `bucket`, a `buckets` list, or a `buckets` object of numbers or objects.
- */
-function windowsOf(rotation) {
-  const at = typeof rotation?.at === 'number' ? rotation.at : DEFAULT_AT;
-  const buckets = rotation?.buckets;
-  if (buckets && typeof buckets === 'object' && !Array.isArray(buckets)) {
-    return Object.fromEntries(
-      Object.entries(buckets).map(([key, spec]) => [
-        key,
-        spec && typeof spec === 'object' ? { at, ...spec } : { at: typeof spec === 'number' ? spec : at },
-      ]),
-    );
-  }
-  if (Array.isArray(buckets) && buckets.length) return Object.fromEntries(buckets.map((key) => [key, { at }]));
-  return { [rotation?.bucket ?? 'five_hour']: { at } };
-}
-
 /** A window's bars in the config's shape: a plain number when `at` is all there is. */
 const compact = (spec) => (Object.keys(spec).length === 1 && 'at' in spec ? spec.at : spec);
 
@@ -64,18 +41,6 @@ function withWindows(rotation, windows) {
   const { bucket, at, ...rest } = rotation;
   const buckets = Object.fromEntries(Object.entries(windows).map(([key, spec]) => [key, compact(spec)]));
   return { ...rest, buckets };
-}
-
-/** One account's own bars from `perAccount`, as `{ key: { at?, lateAt?, lateWithinSecs? } }`. */
-function overridesOf(rotation, name) {
-  const own = rotation?.perAccount?.[name];
-  if (!own || typeof own !== 'object') return {};
-  return Object.fromEntries(
-    Object.entries(own).map(([key, spec]) => [
-      key,
-      spec && typeof spec === 'object' ? { ...spec } : typeof spec === 'number' ? { at: spec } : {},
-    ]),
-  );
 }
 
 /** Write one account's own bars back, dropping every window, account and block left empty. */
@@ -96,37 +61,6 @@ function editOverride(block, name, key, change) {
   change(own[key]);
   return withOverrides(block, name, own);
 }
-
-/** The accounts the rotation draws on, in the order the config names them. */
-function membersOf(rotation, mode) {
-  if (mode === 'peers') return rotation.accounts;
-  if (mode === 'primary-fallback') return [rotation.primary, rotation.fallback];
-  return [];
-}
-
-export function modeOf(rotation) {
-  if (!rotation || rotation.enabled === false) return 'off';
-  if (Array.isArray(rotation.accounts) && rotation.accounts.length > 1) return 'peers';
-  if (rotation.primary && rotation.fallback) return 'primary-fallback';
-  return 'off';
-}
-
-/**
- * Up to what percent of a window an account may be used, as a function of the seconds left in it:
- * its own bar where it sets one, else the shared one, and 100 for a window rotation does not watch.
- */
-export function barOf(rotation, name, key) {
-  const shared = rotation && windowsOf(rotation)[key];
-  if (!shared) return () => 100;
-  const { at, lateAt, lateWithinSecs = DEFAULT_LATE_WITHIN } = { ...shared, ...overridesOf(rotation, name)[key] };
-  return (secsLeft) => (lateAt !== undefined && secsLeft <= lateWithinSecs ? Math.max(at, lateAt) : at);
-}
-
-/** Whether the rotation may use the account: every one, unless a list or a pair names others. */
-export const inRotation = (rotation, name) => {
-  const members = membersOf(rotation, modeOf(rotation));
-  return members.length === 0 || members.includes(name);
-};
 
 const saved = (paths) => listAccounts(paths).map((account) => account.name);
 

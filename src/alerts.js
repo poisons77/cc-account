@@ -38,8 +38,8 @@ function dueOffers(paths, now) {
  * - `logins`: each login within three days of its end, with its `meta` and level (see `expiryLevel`);
  *   a lane's login is marked `lane: true`.
  * - `hold`: when no account can take work, which frees up first; null otherwise, and always null
- *   until the rotation has ranked the accounts, which it does as the status line renders.
- * - `forecast`: the rotation's forecast for all accounts together, passed on as published, or null.
+ *   without a recent outlook (src/outlook.js).
+ * - `forecast`: the outlook's forecast for all accounts together, or null.
  * - `question`: what the rotation stopped to ask (see `rotationQuestion`), or null.
  * - `offers`: each free reset to take now: in its last day, or with the account's week `full`. One
  *   that would give nothing back, its week or its model's limit still unused, is left out, and so

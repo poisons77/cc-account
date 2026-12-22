@@ -11,12 +11,13 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const BIN = join(HERE, '..', '..', 'bin', 'cc-account.js');
 const fixture = (name) => readFileSync(join(HERE, 'fixtures', `${name}.json`), 'utf8');
 
-// The rotation engine reads Claude Code's prompt history; every child inherits this empty one.
+// Every child inherits an empty Claude Code and an empty store: the line wakes the check that switches
+// accounts, which must never find the real ones.
 process.env.CLAUDE_CONFIG_DIR = mkdtempSync(join(tmpdir(), 'cc-line-claude-'));
+process.env.CC_ACCOUNT_HOME = mkdtempSync(join(tmpdir(), 'cc-line-store-'));
+process.env.CC_ACCOUNT_API_BASE = 'http://127.0.0.1:9';
 
-// Every run gets its own config directory. The CLI writes burn history and runs the rotation
-// engine beside the config file, so a test against the real one would overwrite the user's history
-// and could switch their account.
+// Every run gets its own config directory: the CLI writes burn history beside the config file.
 function sandbox(config) {
   const dir = mkdtempSync(join(tmpdir(), 'cc-line-test-'));
   const file = join(dir, 'config.json');
@@ -108,18 +109,25 @@ test('the burn warning comes from history the CLI records across renders', () =>
   assert.ok(existsSync(join(dir, 'burn-history.json')));
 });
 
-test('the rotation segment shows what the engine last published', () => {
-  const { dir, file } = sandbox({
-    segments: ['rotation'],
-    rotation: { accounts: ['work', 'personal'], buckets: { five_hour: 95 }, store: 'nowhere', log: false },
-  });
-  writeFileSync(join(dir, 'rotation-state.json'), JSON.stringify({ display: '→ switching to work' }));
+/** A store where the rotation has just moved to 'work', and says so on the line. */
+function justMoved() {
+  const store = mkdtempSync(join(tmpdir(), 'cc-line-moved-'));
+  const at = 1800000000 - 30;
+  writeFileSync(join(store, 'rotation-state.json'), JSON.stringify({ active: 'work', switchedAt: at, moved: { from: 'personal', to: 'work', back: false, at } }));
+  return store;
+}
+
+test('the rotation segment shows what was last published, and a pinned clock hands nothing over', () => {
+  const { dir, file } = sandbox({ segments: ['rotation'], rotation: { accounts: ['work', 'personal'], buckets: { five_hour: 95 } } });
+  const store = justMoved();
   const out = execFileSync(process.execPath, [BIN, 'statusline'], {
     input: weeklyAt(1800000000, 10),
     encoding: 'utf8',
-    env: { ...process.env, NO_COLOR: '1', CC_ACCOUNT_CONFIG: file },
+    env: { ...process.env, NO_COLOR: '1', CC_ACCOUNT_CONFIG: file, CC_ACCOUNT_HOME: store },
   });
-  assert.equal(out, '→ switching to work');
+  assert.equal(out, '✓ on work');
+  assert.ok(!existsSync(join(dir, 'rotation-state.json')));
+  assert.ok(!existsSync(join(store, '.usage-tried')));
 });
 
 test('each session sees its own share of the burn, and the shares add up to 100%', () => {
@@ -142,21 +150,11 @@ test('each session sees its own share of the burn, and the shares add up to 100%
 });
 
 test('rotation switched off from the menu renders and decides nothing', () => {
-  const { dir, file } = sandbox({
-    segments: ['rotation'],
-    rotation: {
-      enabled: false,
-      accounts: ['work', 'personal'],
-      buckets: { five_hour: 95 },
-      store: 'nowhere',
-      log: false,
-    },
-  });
-  writeFileSync(join(dir, 'rotation-state.json'), JSON.stringify({ display: '→ switching to work' }));
+  const { file } = sandbox({ segments: ['rotation'], rotation: { enabled: false, accounts: ['work', 'personal'], buckets: { five_hour: 95 } } });
   const out = execFileSync(process.execPath, [BIN, 'statusline'], {
     input: weeklyAt(1800000000, 10),
     encoding: 'utf8',
-    env: { ...process.env, NO_COLOR: '1', CC_ACCOUNT_CONFIG: file },
+    env: { ...process.env, NO_COLOR: '1', CC_ACCOUNT_CONFIG: file, CC_ACCOUNT_HOME: justMoved() },
   });
   assert.equal(out, '');
 });

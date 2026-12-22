@@ -137,11 +137,13 @@ async function main() {
   const mix = !has('--demo') && config.modelMix ? updateMix(file, payload) : null;
 
   // Loaded only when configured: most installs never rotate, and should not pay for the import.
-  // `enabled: false` keeps the user's accounts and thresholds while switching the engine off.
+  // `enabled: false` keeps the user's accounts and thresholds while switching the rotation off.
   const rotating = live && config.rotation && config.rotation.enabled !== false;
   const rotation = rotating ? await import('./rotation.js') : null;
-  const rotationText = rotation && shown.includes('rotation') ? rotation.readDisplay(file) : null;
-  const pool = rotation && shown.includes('pool') ? rotation.readForecast(file) : null;
+  const paths = rotation && resolvePaths();
+  const published = rotation && rotation.readPublished(paths, now);
+  const rotationText = published && shown.includes('rotation') ? rotation.rotationText(config.rotation, published, now) : null;
+  const pool = published && shown.includes('pool') ? published.forecast : null;
   const chain = await chained.catch(() => []);
 
   const written = new Promise((resolve) =>
@@ -157,10 +159,12 @@ async function main() {
     ),
   );
 
-  // After the line is written, so neither can delay the render. Any switch is spawned detached.
+  // After the line is written, so neither can delay the render. A fixture's pinned clock hands nothing
+  // over: its readings are nobody's.
   if (live && config.onThreshold) runThresholdHook(payload.rate_limits, config.onThreshold, file);
-  if (rotation) {
-    rotation.runRotation(payload.rate_limits, config.rotation, file, now, {
+  if (rotation && now === undefined) {
+    rotation.handOver(paths, config.rotation, published, {
+      limits: payload.rate_limits,
       session: typeof payload.session_id === 'string' ? payload.session_id : undefined,
       transcript: payload.transcript_path,
     });

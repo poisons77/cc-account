@@ -25,9 +25,9 @@ afterEach(() => {
 const NOW = 1_800_000_000;
 const spent = (name, freeAt) => ({ name, eligible: false, reason: 'spent', room: 0, spare: 0, freeAt });
 
-const publishEngine = (state) => {
-  fs.mkdirSync(path.dirname(paths.lineState), { recursive: true });
-  fs.writeFileSync(paths.lineState, JSON.stringify(state));
+const publish = (outlook) => {
+  fs.mkdirSync(paths.store, { recursive: true });
+  fs.writeFileSync(paths.outlook, JSON.stringify(outlook));
 };
 
 test('a login is a warning inside three days, urgent inside its last hour, then expired', () => {
@@ -71,7 +71,7 @@ test('a spent window whose reset has passed is free now, before the engine re-ra
 
 test('alerts pass on the rotation\'s hold and forecast while they are fresh, and drop them once stale', () => {
   const forecast = { at: NOW, burn: 3.5, sustainable: 2, runsOutAt: NOW + 3600, resumesAt: NOW + 7200, accounts: [] };
-  publishEngine({ ranking: { at: NOW, accounts: [spent('work', NOW + 600), spent('personal', NOW + 900)] }, forecast });
+  publish({ ranking: { at: NOW, accounts: [spent('work', NOW + 600), spent('personal', NOW + 900)] }, forecast });
 
   const fresh = alerts(paths, NOW * 1000);
   assert.deepEqual(fresh.hold, { next: { name: 'work', at: NOW + 600 }, renew: [] });
@@ -89,8 +89,7 @@ test('without a ranking there is no hold and no forecast, only logins', () => {
 
 test('a question the rotation stopped on is passed on only while the account it was asked on is live', () => {
   const ask = { reason: 'spent', on: 'work', name: 'work', used: 99, at: NOW };
-  publishEngine({ ask });
-  updateRotationState(paths, { active: 'work' });
+  updateRotationState(paths, { active: 'work', ask });
   assert.deepEqual(alerts(paths, NOW * 1000).question, ask);
 
   // Switched by hand: that is the answer, and the question is gone even before the line renders again.

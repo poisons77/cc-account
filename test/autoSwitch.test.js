@@ -6,7 +6,7 @@ import path from 'node:path';
 import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, test } from 'node:test';
 
-import { authStatus, saveAccount } from '../src/accounts.js';
+import { authStatus, saveAccount, useAccount } from '../src/accounts.js';
 import { alerts } from '../src/alerts.js';
 import { switchIfDue } from '../src/autoSwitch.js';
 import { runMcpServer } from '../src/mcpServer.js';
@@ -70,12 +70,8 @@ test('at its limit the live account is left for the one the plan uses next, and 
   assert.equal(alerts(paths, (now + 600) * 1000).moved, null);
 });
 
-test('nothing moves with the rotation off or unset, right after a switch, or on old readings', options, () => {
-  const spent = { work: [95, 3 * DAY], home: [20, 5 * DAY], spare: [20, 2 * DAY] };
-  readings(spent, 1800);
-  assert.equal(switchIfDue(paths, now), null, 'read half an hour ago');
-
-  readings(spent);
+test('nothing moves with the rotation off or unset, or right after a switch', options, () => {
+  readings({ work: [95, 3 * DAY], home: [20, 5 * DAY], spare: [20, 2 * DAY] });
   rotation({ enabled: false, accounts: ['work', 'home'], buckets: { seven_day: 90 } });
   assert.equal(switchIfDue(paths, now), null);
   fs.rmSync(paths.lineConfig);
@@ -86,10 +82,77 @@ test('nothing moves with the rotation off or unset, right after a switch, or on 
   assert.equal(live(), 'work@example.com');
 });
 
-test('a question the rotation stopped on is left for the person', options, () => {
+const ask = () => readRotationState(paths).ask;
+
+test('a question the rotation stopped on is left for the person, until the account has room again', options, () => {
   readings({ work: [95, 3 * DAY], home: [20, 5 * DAY], spare: [20, 2 * DAY] });
-  fs.writeFileSync(paths.lineState, JSON.stringify({ ask: { reason: 'spent', on: 'work', name: 'work', used: 95, at: now } }));
+  updateRotationState(paths, { ask: { reason: 'spent', on: 'work', name: 'work', used: 95, at: now } });
   assert.equal(switchIfDue(paths, now), null);
+  assert.equal(ask().on, 'work');
+
+  readings({ work: [2, 7 * DAY], home: [20, 5 * DAY], spare: [20, 2 * DAY] });
+  assert.equal(switchIfDue(paths, now), null);
+  assert.equal(ask(), null);
+});
+
+test('without a lane, the other accounts are chosen on what the status line last read of them', options, () => {
+  const week = (used, left, ago) => ({ at: now - ago, buckets: { seven_day: { used, resets: now + left } } });
+  fs.mkdirSync(path.dirname(paths.lineState), { recursive: true });
+  fs.writeFileSync(paths.lineState, JSON.stringify({ seen: { work: week(95, 3 * DAY, 10), home: week(93, 5 * DAY, 2 * DAY), spare: week(30, 2 * DAY, DAY) } }));
+  assert.equal(switchIfDue(paths, now).to, 'spare');
+});
+
+test('an account chosen on an old reading and already full stops the rotation, one with room carries on', options, () => {
+  readings({ work: [95, 3 * DAY], home: [20, 5 * DAY], spare: [20, 2 * DAY] }, 3600);
+  assert.equal(switchIfDue(paths, now).to, 'spare');
+
+  now += 300;
+  readings({ work: [95, 3 * DAY], home: [20, 5 * DAY], spare: [96, 2 * DAY] });
+  assert.equal(switchIfDue(paths, now), null);
+  assert.deepEqual(ask(), { reason: 'spent', on: 'spare', name: 'spare', used: 96, at: now });
+  assert.equal(alerts(paths, now * 1000).question.name, 'spare');
+
+  // The same landing with room: checked once, and a later limit is an ordinary one.
+  updateRotationState(paths, { ask: null });
+  readings({ work: [95, 3 * DAY], home: [20, 5 * DAY], spare: [40, 2 * DAY] });
+  assert.equal(switchIfDue(paths, now), null);
+  readings({ work: [95, 3 * DAY], home: [20, 5 * DAY], spare: [96, 2 * DAY] });
+  assert.equal(switchIfDue(paths, now).to, 'home');
+});
+
+test('an account read too long ago is asked about when that is set, and the question ends once it is read', options, () => {
+  rotation({ accounts: ['work', 'spare'], buckets: { seven_day: 90 }, askIfUnreadSecs: 12 * 3600 });
+  const old = JSON.stringify({ seen: { work: { at: now, buckets: { seven_day: { used: 95, resets: now + 3 * DAY } } }, spare: { at: now - DAY, buckets: { seven_day: { used: 20, resets: now + 2 * DAY } } } } });
+  fs.writeFileSync(paths.lineState, old);
+  assert.equal(switchIfDue(paths, now), null);
+  assert.deepEqual(ask(), { reason: 'unread', on: 'work', name: 'spare', readAt: now - DAY, at: now });
+
+  now += 60;
+  readings({ work: [95, 3 * DAY], spare: [20, 2 * DAY] });
+  assert.equal(switchIfDue(paths, now).to, 'spare');
+});
+
+test('an account with a free weekly reset is used to its last percent', options, () => {
+  updateRotationState(paths, { resets: { work: now + DAY } });
+  fs.writeFileSync(paths.offers, JSON.stringify([{ account: 'work', kind: 'weekly-reset', until: now + DAY }]));
+  readings({ work: [98, 3 * DAY], home: [20, 5 * DAY], spare: [20, 2 * DAY] });
+  assert.equal(switchIfDue(paths, now), null);
+  readings({ work: [99, 3 * DAY], home: [20, 5 * DAY], spare: [20, 2 * DAY] });
+  assert.equal(switchIfDue(paths, now).to, 'spare');
+});
+
+test('an account that could not be switched into is left alone for five minutes, and every event is logged', options, () => {
+  readings({ work: [95, 3 * DAY], home: [20, 5 * DAY], spare: [20, 2 * DAY] });
+  fs.rmSync(path.join(paths.store, 'spare', '.credentials.json'));
+  assert.equal(switchIfDue(paths, now), null);
+  assert.deepEqual(readRotationState(paths).failed, { target: 'spare', at: now });
+  assert.equal(live(), 'work@example.com');
+
+  assert.equal(switchIfDue(paths, now).to, 'home', 'the next best one');
+  assert.equal(readRotationState(paths).failed, null);
+  const log = fs.readFileSync(path.join(path.dirname(paths.lineConfig), 'rotate.log'), 'utf8').trim().split('\n');
+  assert.match(log[0], / fail from=work to=spare why=/);
+  assert.match(log[1], / switch from=work to=home read=seven_day:95%$/);
 });
 
 test('a program that only asks how much to push keeps the switching going', options, async () => {
@@ -153,4 +216,51 @@ test('a fallback is used while the primary is full, and left once it is free aga
   assert.equal(switchIfDue(paths, now), null);
   readings({ work: [0, 7 * DAY], home: [30, 5 * DAY] });
   assert.deepEqual(switchIfDue(paths, now), { from: 'home', to: 'work', back: true, at: now });
+});
+
+test('a primary left ahead of its limit is not returned to before its window resets', options, () => {
+  rotation({ primary: 'work', fallback: 'home', buckets: { seven_day: 98 }, switchAheadSecs: 900 });
+  const resets = now + 3 * DAY;
+  const burn = [0, 300, 600].map((t) => ({ t: now - 600 + t, u: 80 + t / 60, r: resets }));
+  fs.writeFileSync(path.join(path.dirname(paths.lineConfig), 'burn-history.json'), JSON.stringify({ seven_day: burn }));
+  readings({ work: [90, 3 * DAY], home: [20, 5 * DAY] });
+  assert.equal(switchIfDue(paths, now).to, 'home');
+
+  now += 600;
+  readings({ work: [90, resets - now], home: [30, 5 * DAY] });
+  assert.equal(switchIfDue(paths, now), null, 'it still shows room');
+  readings({ work: [90, resets - now], home: [98, 5 * DAY] });
+  assert.equal(switchIfDue(paths, now).to, 'work', 'the fallback is full');
+});
+
+test('a fallback found full does not stop to ask: it goes back once the primary is free', options, () => {
+  rotation({ primary: 'work', fallback: 'home', buckets: { seven_day: 90 } });
+  readings({ work: [95, 3 * DAY], home: [20, 5 * DAY] }, 3600);
+  assert.equal(switchIfDue(paths, now).to, 'home');
+  now += 600;
+  readings({ work: [95, 3 * DAY], home: [96, 5 * DAY] });
+  assert.equal(switchIfDue(paths, now), null);
+  assert.equal(ask() ?? null, null);
+  readings({ work: [0, 7 * DAY], home: [96, 5 * DAY] });
+  assert.equal(switchIfDue(paths, now).to, 'work');
+});
+
+test('a switch made by hand while an automatic one waits its turn wins', options, () => {
+  assert.deepEqual(useAccount(paths, 'spare', { onlyFrom: 'home@example.com' }), { superseded: true });
+  assert.equal(live(), 'work@example.com');
+});
+
+test('the return to the primary waits out its grace, and never undoes a choice made by hand', options, () => {
+  rotation({ primary: 'work', fallback: 'home', buckets: { seven_day: 90 }, returnGraceSeconds: 300 });
+  readings({ work: [95, 500], home: [20, 5 * DAY] });
+  assert.equal(switchIfDue(paths, now).to, 'home');
+  assert.equal(switchIfDue(paths, now + 600), null, 'its week restarted 100 seconds ago');
+  assert.equal(switchIfDue(paths, now + 900).to, 'work');
+
+  // Chosen by hand: the live account changed at a moment no automatic switch was made.
+  readings({ work: [10, 3 * DAY], home: [20, 5 * DAY] });
+  useAccount(paths, 'home');
+  const state = path.join(paths.store, 'rotation-state.json');
+  fs.writeFileSync(state, JSON.stringify({ ...readRotationState(paths), switchedAt: now - 600 }));
+  assert.equal(switchIfDue(paths, now), null);
 });

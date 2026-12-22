@@ -15,9 +15,10 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const BIN = join(HERE, '..', '..', 'bin', 'cc-account.js');
 const input = readFileSync(join(HERE, 'fixtures', 'on-pace.json'), 'utf8');
 
-// The CLI writes burn history beside its config, and runs the rotation engine when one is
-// configured. Point it at an empty directory so the bench measures defaults and touches nothing real.
-const env = { ...process.env, CC_ACCOUNT_CONFIG: join(mkdtempSync(join(tmpdir(), 'cc-line-bench-')), 'config.json') };
+// The CLI writes burn history beside its config, and reads the store. Point both at an empty directory so
+// the bench measures defaults and touches nothing real.
+const dir = mkdtempSync(join(tmpdir(), 'cc-line-bench-'));
+const env = { ...process.env, CC_ACCOUNT_CONFIG: join(dir, 'config.json'), CC_ACCOUNT_HOME: join(dir, 'store') };
 
 const RUNS = Number(process.env.BENCH_RUNS || 20);
 const OVERHEAD_BUDGET_MS = Number(process.env.BENCH_BUDGET_MS || 30);

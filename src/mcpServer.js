@@ -7,6 +7,7 @@ import { fuelReport } from './fuelReport.js';
 import { readJson, readJsonOr } from './jsonFile.js';
 import { parseLine, readLines } from './jsonLines.js';
 import { dollarsPerPercent, endLease, estimatedDollars, noteTake, readLeases, renewLease, takeLease } from './leases.js';
+import { publishOutlook } from './outlook.js';
 import { readUsage, refreshUsage } from './usage.js';
 
 /**
@@ -122,6 +123,7 @@ async function fuelAnswer(paths, { model = null, program = null, taking, share =
   await refreshUsage(paths);
   try {
     switchIfDue(paths);
+    publishOutlook(paths);
   } catch {
     // The amount is owed whether or not a switch could be made; the next question tries it again.
   }

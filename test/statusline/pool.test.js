@@ -7,11 +7,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 import {
+  ledgerOf,
   level,
   outlook,
   profile,
   readActivity,
-  recordUsage,
   simulate,
   sustainableLevel,
   windowLevel,
@@ -60,28 +60,18 @@ test('a burn the pool can sustain lasts the window', () => {
   );
 });
 
-test('the ledger counts climbs on one account and window, and nothing across a switch', () => {
-  const week = (used, resets = NOW + 3 * DAY) => ({ used_percentage: used, resets_at: resets });
-  let ledger = recordUsage(undefined, 'nico', week(10), NOW);
-  assert.deepEqual(ledger.hours, {}, 'a first reading is a baseline');
-  ledger = recordUsage(ledger, 'nico', week(12), NOW + 1800);
-  assert.equal(ledger.hours[H], 2);
-  assert.equal(recordUsage(ledger, 'nico', week(11), NOW + 1900), ledger, 'a stale lower reading changes nothing');
+test('the ledger adds up the climbs of every account, and a new week counts from zero', () => {
+  assert.equal(ledgerOf([]), undefined);
+  assert.deepEqual(ledgerOf([[[NOW, 10]], []]), { since: NOW, hours: {} }, 'a first reading is a baseline');
 
-  ledger = recordUsage(ledger, 'work', week(98, NOW + DAY), NOW + 2000);
-  assert.equal(ledger.hours[H], 2, 'a new account is a new baseline, not a 86% burn');
-  ledger = recordUsage(ledger, 'work', week(99, NOW + DAY), NOW + 2100);
-  assert.equal(ledger.hours[H], 3);
-
-  ledger = recordUsage(ledger, 'nico', week(12), NOW + 2200);
-  ledger = recordUsage(ledger, 'nico', week(40), NOW + 2260);
-  assert.equal(ledger.hours[H], 3, 'a climb too steep to be real is a stale baseline');
+  const one = [[NOW, 10], [NOW + 1800, 12], [NOW + 2400, 12]];
+  const other = [[NOW + 60, 98], [NOW + 1200, 99], [NOW + 3000, 0.5]];
+  assert.deepEqual(ledgerOf([one, other]), { since: NOW, hours: { [H]: 3.5 } });
 });
 
 test('a climb seen across hours is split by the time spent in each', () => {
-  let ledger = recordUsage(undefined, 'nico', { used_percentage: 10, resets_at: NOW + DAY }, NOW + 1800);
-  ledger = recordUsage(ledger, 'nico', { used_percentage: 12, resets_at: NOW + DAY }, NOW + 5400);
-  assert.deepEqual(ledger.hours, { [H]: 1, [H + 1]: 1 });
+  const { hours } = ledgerOf([[[NOW + 1800, 10], [NOW + 5400, 12]]]);
+  assert.deepEqual(hours, { [H]: 1, [H + 1]: 1 });
 });
 
 test('work hours are read from the prompt history incrementally, timestamps only', () => {

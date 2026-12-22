@@ -95,7 +95,7 @@ test('check --hook tells the user, and tells Claude how to renew', needsFileBack
   assert.match(output.hookSpecificOutput.additionalContext, /renew <name>` \(for a lane, `node "[^"]+" lane <name>`\) with a 10-minute timeout/);
 });
 
-test('status shows what the rotation last saved of each account, and whether rotation would use it', needsFileBackend, () => {
+test('status shows what was last read of each account, and whether rotation would use it', needsFileBackend, () => {
   login(box.paths, 'work@example.com', expiringIn(20 * DAY_MS));
   saveAccount(box.paths, 'work');
   login(box.paths, 'personal@example.com', expiringIn(20 * DAY_MS));
@@ -115,15 +115,9 @@ test('status shows what the rotation last saved of each account, and whether rot
         work: { at: now - 3 * 3600, buckets: { five_hour: { used: 40.4, resets: PAST }, seven_day: { used: 97, resets: FUTURE } } },
         personal: { at: now - 2 * 86400, buckets: { seven_day: { used: 95, resets: PAST } } },
       },
-      ranking: {
-        at: now,
-        accounts: [
-          { name: 'personal', eligible: true, reason: null },
-          { name: 'work', eligible: false, reason: 'spent' },
-        ],
-      },
     }),
   );
+  fs.writeFileSync(box.paths.lineConfig, JSON.stringify({ rotation: { accounts: ['work', 'personal'], buckets: { seven_day: 95 } } }));
 
   const output = execFileSync(process.execPath, [bin, 'status'], { encoding: 'utf8', env: { ...process.env, TZ: 'UTC' } });
   // Directory order is the filesystem's, so compare the lines as a set.
@@ -132,6 +126,15 @@ test('status shows what the rotation last saved of each account, and whether rot
     '  spare     no reading yet',
     '* work      5-hour 0%, full again since Tue 14 Nov 22:13; weekly 97%, resets Fri 1 Jan 00:00  (read 3h ago)  spent',
   ].sort());
+});
+
+test('list and status work with settings that do not parse', needsFileBackend, () => {
+  login(box.paths, 'work@example.com', expiringIn(20 * DAY_MS));
+  saveAccount(box.paths, 'work');
+  fs.mkdirSync(path.dirname(box.paths.lineConfig), { recursive: true });
+  fs.writeFileSync(box.paths.lineConfig, '{ torn');
+  assert.match(run('list'), /work@example.com/);
+  assert.match(run('status'), /work/);
 });
 
 test('list shows each expiry and warns without prompting when piped', needsFileBackend, () => {

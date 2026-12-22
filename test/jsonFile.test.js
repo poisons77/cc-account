@@ -52,6 +52,32 @@ test('writeJsonAtomic replaces an existing file wholesale', () => {
   assert.deepEqual(readJson(file), { second: true });
 });
 
+test('a file another process holds open is replaced a moment later, any other failure throws at once', (t) => {
+  const file = path.join(dir, 'busy.json');
+  const rename = fs.renameSync;
+  const failing = (code, times) => {
+    let left = times;
+    return t.mock.method(fs, 'renameSync', (...args) => {
+      if (left > 0) {
+        left -= 1;
+        throw Object.assign(new Error(code), { code });
+      }
+      return rename(...args);
+    });
+  };
+  const busy = failing('EPERM', 2);
+  writeJsonAtomic(file, { ok: 1 });
+  assert.equal(busy.mock.callCount(), 3);
+  busy.mock.restore();
+
+  const broken = failing('ENOSPC', 1);
+  assert.throws(() => writeJsonAtomic(file, { ok: 2 }), { code: 'ENOSPC' });
+  assert.equal(broken.mock.callCount(), 1);
+  broken.mock.restore();
+  assert.deepEqual(readJson(file), { ok: 1 });
+  assert.ok(!fs.readdirSync(dir).some((entry) => entry.includes('.tmp-')), 'nothing half-written stays');
+});
+
 test('readJsonOr falls back on a missing file', () => {
   assert.equal(readJsonOr(path.join(dir, 'absent.json')), null);
   assert.deepEqual(readJsonOr(path.join(dir, 'absent.json'), { fallback: true }), {

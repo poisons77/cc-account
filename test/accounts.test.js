@@ -181,8 +181,7 @@ test('rotate picks the account switched away from longest ago', needsFileBackend
 });
 
 const publishRanking = (accounts, at = Math.floor(Date.now() / 1000)) => {
-  fs.mkdirSync(path.dirname(paths.lineState), { recursive: true });
-  fs.writeFileSync(paths.lineState, JSON.stringify({ phase: 'idle', ranking: { at, accounts } }));
+  fs.writeFileSync(paths.outlook, JSON.stringify({ ranking: { at, accounts } }));
 };
 
 const threeSaved = () => {
@@ -215,7 +214,7 @@ test('a stale or missing ranking falls back to the oldest snapshot', needsFileBa
 
   assert.deepEqual(pickRotationTarget(paths), { name: 'work', by: 'oldest' });
 
-  fs.writeFileSync(paths.lineState, '{ torn');
+  fs.writeFileSync(paths.outlook, '{ torn');
   assert.deepEqual(pickRotationTarget(paths), { name: 'work', by: 'oldest' });
 });
 

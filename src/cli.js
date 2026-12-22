@@ -3,11 +3,11 @@ import readline from 'node:readline/promises';
 
 import { adoptPace } from './adoptPace.js';
 import { alerts } from './alerts.js';
-import { switchIfDue } from './autoSwitch.js';
+import { keepUp } from './autoSwitch.js';
 import { fuelReport } from './fuelReport.js';
 import { runMcpServer } from './mcpServer.js';
 import { addOffer, dropOffer, listOffers, WEEKLY_RESET } from './offers.js';
-import { rotationOutlook, rotationQuestion, rotationReadings } from './rotationConfig.js';
+import { rotationOutlook, rotationQuestion } from './rotationConfig.js';
 import { resolvePaths } from './paths.js';
 import { readRotationState } from './rotationState.js';
 import { applySetting, describeSettings } from './settings.js';
@@ -16,7 +16,9 @@ import { readJsonOr } from './jsonFile.js';
 import { assertLaneServes, ensureLane, expiringLanes, laneDir, laneHeaders, renewAhead } from './lanes.js';
 import { chromeServer, runChromeStarter } from './chromeStarter.js';
 import { confinedTo } from './paths.js';
-import { refreshUsage, refreshUsageDue } from './usage.js';
+import { hasLanes, readUsage, refreshUsage } from './usage.js';
+import { takeStock } from './outlook.js';
+import { wake } from './wake.js';
 import {
   attachConnector,
   builtInChromeOn,
@@ -65,10 +67,10 @@ const HELP = `cc-account - switch the active Claude Code account.
   rotate          Switch to the account the rotation ranks best, or without a ranking,
                   the one switched away from longest ago.
   list            Show snapshots and when each login expires; * marks the active one.
-                  With the status line, also each account's use and the forecast for all.
+                  With the rotation on, also each account's use and the forecast for all.
   current         Show who is logged in now.
-  status          With the status line, each account's last use, when it resets, when it was
-                  read, and whether rotation would switch into it; * marks the active one.
+  status          Each account's last use, when it resets, when it was read, and whether
+                  rotation would switch into it; * marks the active one.
   fuel [model]    How much to use now and with which account, so that nothing is lost before the
                   weeks and the free resets end; asks Anthropic how full each account is. With a
                   model that has a limit of its own, such as fable, the answer is for that model.
@@ -195,16 +197,16 @@ function ago(secs) {
   return `${Math.floor(secs / 86400)}d ago`;
 }
 
-/** Every window saved of one account, and when it read them. */
-function readingLabel(seen, now) {
-  const windows = Object.entries(seen?.buckets ?? {});
+/** Every window read of one account, and when. */
+function readingLabel(reading, now) {
+  const windows = Object.entries(reading?.windows ?? {});
   if (windows.length === 0) return 'no reading yet';
   const parts = windows.map(([key, { used, resets }]) => {
     const window = WINDOW_NAMES[key] ?? key;
     if (resets <= now) return `${window} 0%, full again since ${when(resets)}`;
     return `${window} ${Math.round(used)}%, resets ${when(resets)}`;
   });
-  return `${parts.join('; ')}  (read ${ago(now - seen.at)})`;
+  return `${parts.join('; ')}  (read ${ago(now - reading.readAt)})`;
 }
 
 const REFUSALS = {
@@ -528,10 +530,11 @@ try {
   }
 
   case 'rotate': {
+    await takeStock(paths);
     const target = pickRotationTarget(paths);
     console.log(
       target.by === 'ranking'
-        ? `'${target.name}' ranks best: most room, at the best pace, with a working login.`
+        ? `'${target.name}' ranks best: it has room, a working login, and the most to lose if it waits.`
         : `'${target.name}' was switched away from longest ago.`,
     );
     await switchTo(target.name);
@@ -545,6 +548,7 @@ try {
       console.log('No accounts saved. Run: cc-account save <name>');
       break;
     }
+    await takeStock(paths);
     const { forecast, hold } = alerts(paths);
     const width = Math.max(...accounts.map((account) => account.name.length));
     for (const { name: accountName, meta, active, expiresAt } of accounts) {
@@ -563,14 +567,14 @@ try {
   }
 
   case 'status': {
-    // Read from published files, so no `claude` process is started.
     const accounts = listAccounts(paths);
     if (accounts.length === 0) {
       console.log('No accounts saved. Run: cc-account save <name>');
       break;
     }
+    await takeStock(paths);
     const now = Math.floor(Date.now() / 1000);
-    const readings = rotationReadings(paths);
+    const readings = readUsage(paths);
     const ranking = new Map((rotationOutlook(paths, now)?.accounts ?? []).map((ranked) => [ranked.name, ranked]));
     const { active } = readRotationState(paths);
     const width = Math.max(...accounts.map((account) => account.name.length));
@@ -586,12 +590,12 @@ try {
   }
 
   case 'fuel': {
-    await refreshUsage(paths);
-    // Started by a session's minute poll to keep the readings going: nobody reads an answer.
+    // Started in the background by a session or a status line (src/wake.js): nobody reads an answer.
     if (flags.has('--refresh')) {
-      switchIfDue(paths);
+      await keepUp(paths);
       break;
     }
+    await refreshUsage(paths);
     if (listAccounts(paths).length === 0) die('No accounts saved. Run: cc-account save <name>');
     console.log(fuelText(fuelReport(paths, { model: name })));
     break;
@@ -801,7 +805,7 @@ try {
       // its own: a lane token due for renewal is renewed by a detached process, a few times a day.
       for (const { name: account, server } of laneTokens(paths)) renewAhead(paths, account, server);
       autoConnectDue(paths);
-      refreshUsageDue(paths);
+      if (hasLanes(paths)) wake(paths);
       const state = alerts(paths);
       console.log(
         JSON.stringify({

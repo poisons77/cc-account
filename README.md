@@ -301,11 +301,13 @@ limit counts again. The 5-hour limit always counts.
 
 ### Automatic switching
 
-With the plugin and a rotation set in `/cc-account config`, the live account is left for the next one of
-the plan when it reaches its limit, within about five minutes. This follows cc-account's own readings, so it works in
-headless sessions and with any status line or none, and every open session is told. Any session with the
-plugin, headless included, or a program connected over MCP keeps it going; with none of them running,
-nothing switches. An account read only through the live login, one without a lane, is not a target.
+With a rotation set in `/cc-account config`, the live account is left for the next one of the plan when it
+reaches its limit, and every open session is told. A background check decides this on the newest reading of
+each account. The status line starts it within half a minute of the limit; once an account has a lane, a session
+with the plugin, headless included, starts it about every five minutes; and a program connected over MCP does
+each time it asks `fuel`. With none of them running, nothing switches.
+
+An account without a lane is read only while it is the live one, so it is chosen on its last reading.
 
 ### For other programs, over MCP
 
@@ -338,9 +340,9 @@ resume it with `claude -p --resume <id> --allow-account-switch`.
 | `remove <name>` | Delete a snapshot. The live account cannot be removed. |
 | `use <name>` | Switch. Re-snapshots the outgoing account first. |
 | `rotate` | Switch to the account the rotation ranks best; without a ranking, to the one switched away from longest ago. |
-| `list` | Show snapshots and when each login expires; `*` marks the active one. With the status line, also each account's use and the forecast for all of them. |
+| `list` | Show snapshots and when each login expires; `*` marks the active one. With a rotation set, also each account's use and the forecast for all of them. |
 | `current` | Show who is logged in now, and re-publish it after a manual `/login`. |
-| `status` | With the status line, each account's last saved use, when each window resets, how long ago it was read, and whether rotation would switch into it; `*` marks the active one. |
+| `status` | Each account's last read use, when each window resets, how long ago it was read, and whether rotation would switch into it; `*` marks the active one. |
 | `fuel [model]` | How much to use now and with which account, so nothing is lost before the weeks and the free resets end. With a model that has a limit of its own, such as `fable`, the plan is for that model. |
 | `offer` | List the free resets and boosts noted. `offer add <name\|all> <weekly-reset\|fable-reset\|2x> <yyyy-mm-dd> [hh:mm]` notes one, `offer remove <name\|all> <kind>` takes one out. |
 | `mcp` | Answer other programs over MCP: how much to use, which account to work on, what they used. The program that asks starts it. |
@@ -383,12 +385,11 @@ stay as they are. Set `cc-account statusline` as the status line, then remove cc
 
 ## Rotation
 
-Set it in `/cc-account config`: which accounts take turns, and how full each may get. With the status line
-the switch comes at the very render that reaches the limit; without it, within about five minutes (see
-[Automatic switching](#automatic-switching)).
+Set it in `/cc-account config`: which accounts take turns, and how full each may get. When the switch comes
+is under [Automatic switching](#automatic-switching).
 
-The status line also measures how fast you work, so `rotate` picks the best account, `status` shows each
-account's last reading, and `list` adds a forecast for all of them:
+`rotate` picks the best account at any moment, `status` shows each account's last reading, and `list` adds a
+forecast for all of them, from what they used and the hours you work:
 
 ```
 * work      me@company.com  [max]  weekly 8%, resets Sun 8 Nov 07:00  login expires in 7d
@@ -402,7 +403,7 @@ prompt, with the account that frees up first, and says so again the moment one h
 session tells itself, so no model is woken to spend the quota that is gone. Turn it off with
 `cc-account config set sessionNotices off`, or from `/cc-account config`.
 
-When rotation lands on an account already over its limit, it stops instead of moving on, and every
+When rotation chose an account on an old reading and finds it already at its limit, it stops instead of moving on, and every
 session shows the question in red until you pick an account with `/cc-account <name>`. `/cc-account
 config` can also make it ask before switching into an account whose last reading is too old to
 trust.
@@ -419,7 +420,7 @@ The same settings in `~/.config/cc-account/config.json`:
 ```
 
 ```
-Session: 95% (2h18m) | Weekly: 67% (4d20h) | → switching to personal
+Session: 95% (2h18m) | Weekly: 67% (4d20h)
 Session: 2% (5h0m)   | Weekly: 61% (4d2h)  | ✓ on personal
 ```
 
@@ -454,7 +455,8 @@ Setup, the identity file this publishes, and the limits: [`docs/rotation.md`](do
     meta.json            email, plan, authMethod, savedAt, browser
     lane/                second login, only when connectors are attached
     connectors.json      cached list of the account's claude.ai connectors
-  usage.json             last reading of each account, for `fuel`
+  usage.json             last reading of each account
+  outlook.json           the best next account and the forecast, made from the readings
   offers.json            free resets and boosts you noted
   leases.json            which program works on which account, over MCP
 ~/.config/cc-account/

@@ -26,12 +26,35 @@ export function readJsonIfPresent(file, fallback) {
   }
 }
 
+// Windows refuses to replace a file while another process has it open, which lasts a moment.
+const BUSY = ['EPERM', 'EACCES', 'EBUSY'];
+const BUSY_TRIES = 10;
+const BUSY_WAIT_MS = 20;
+
+function replace(tmp, file) {
+  for (let tries = 1; ; tries += 1) {
+    try {
+      fs.renameSync(tmp, file);
+      return;
+    } catch (error) {
+      if (tries === BUSY_TRIES || !BUSY.includes(error.code)) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, BUSY_WAIT_MS);
+    }
+  }
+}
+
 /** Temp file plus rename, so a concurrent reader sees old or new, never half. */
 export function writeFileAtomic(file, content, mode = 0o600) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const tmp = `${file}.tmp-${process.pid}`;
-  fs.writeFileSync(tmp, content, { mode });
-  fs.renameSync(tmp, file);
+  try {
+    fs.writeFileSync(tmp, content, { mode });
+    replace(tmp, file);
+  } catch (error) {
+    // It can hold a token: nothing of it stays behind.
+    fs.rmSync(tmp, { force: true });
+    throw error;
+  }
 }
 
 export function writeJsonAtomic(file, value, mode = 0o600) {
