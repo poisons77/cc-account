@@ -1,5 +1,9 @@
+import { createHash } from 'node:crypto';
+import path from 'node:path';
+
+import { accountDir } from './accounts.js';
 import { fuelReport } from './fuelReport.js';
-import { readJson } from './jsonFile.js';
+import { readJson, readJsonOr } from './jsonFile.js';
 import { parseLine, readLines } from './jsonLines.js';
 import { dollarsPerPercent, endLease, estimatedDollars, noteTake, readLeases, renewLease, takeLease } from './leases.js';
 import { readUsage, refreshUsage } from './usage.js';
@@ -34,7 +38,8 @@ const TOOLS = [
       'wastes nothing. most: the fastest pace that never runs out. using: the pace of the last hour. push: target ' +
       'divided by using, so 1.5 means half as much again. free, using and push are null while the last hour is not ' +
       'measured. freeAt: with nothing to use now, the unix second when there is again. estimated: true until the ' +
-      'dollars are learned from the costs reported with give_back_account.',
+      'dollars are learned from the costs reported with give_back_account. pool: the same on every machine that ' +
+      'shares these amounts, so count them once there.',
     inputSchema: object({
       model: text('Plan for this model where it has a limit of its own, such as Fable.'),
       program: text('Your program\'s name. Needed with `taking`.'),
@@ -44,6 +49,7 @@ const TOOLS = [
     outputSchema: object(
       {
         version: { type: 'string' },
+        pool: { type: 'string' },
         free: { type: ['number', 'null'] },
         target: { type: 'number' },
         most: { type: 'number' },
@@ -52,7 +58,7 @@ const TOOLS = [
         freeAt: { type: ['number', 'null'] },
         estimated: { type: 'boolean' },
       },
-      ['version', 'free', 'target', 'most', 'using', 'push', 'freeAt', 'estimated'],
+      ['version', 'pool', 'free', 'target', 'most', 'using', 'push', 'freeAt', 'estimated'],
     ),
     annotations: { readOnlyHint: true },
   },
@@ -98,6 +104,17 @@ function problemWith(schema, args) {
   return null;
 }
 
+/**
+ * One code for the accounts planned with, the same on every machine that holds the same ones whatever
+ * their names there, so a program on several machines counts their room once. It names no account.
+ */
+function poolOf(paths, accounts) {
+  const ids = accounts
+    .filter((account) => account.refused !== 'not-in-rotation')
+    .map(({ name }) => readJsonOr(path.join(accountDir(paths, name), 'oauthAccount.json'), {})?.accountUuid ?? name);
+  return createHash('sha256').update(ids.sort().join(' ')).digest('hex').slice(0, 16);
+}
+
 /** How much another program can push, in dollars per hour. Accounts stay out of it: choosing one is ours. */
 async function fuelAnswer(paths, { model = null, program = null, taking, share = 1 } = {}) {
   if (taking !== undefined && !program) throw new Error("'taking' needs 'program'.");
@@ -112,6 +129,7 @@ async function fuelAnswer(paths, { model = null, program = null, taking, share =
   const using = report.using === null && declared.length === 0 ? null : Math.max(report.using ?? 0, taken);
   return {
     version,
+    pool: poolOf(paths, report.accounts),
     free: using === null ? null : (report.rate - using) * price * share,
     target: report.rate * price,
     most: report.most * price,

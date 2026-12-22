@@ -196,7 +196,7 @@ test('over MCP a program takes an account, reports, and sees what others take le
   }
 
   const before = (await client.tool('fuel', {})).structuredContent;
-  assert.deepEqual(Object.keys(before).sort(), ['estimated', 'free', 'freeAt', 'most', 'push', 'target', 'using', 'version'], 'no account in the answer');
+  assert.deepEqual(Object.keys(before).sort(), ['estimated', 'free', 'freeAt', 'most', 'pool', 'push', 'target', 'using', 'version'], 'no account in the answer');
   assert.deepEqual([before.free, before.using, before.push], [null, null, null], 'the last hour is not measured yet');
   assert.equal(before.estimated, true);
   const after = (await client.tool('fuel', { program: 'other', taking: 1, share: 0.5 })).structuredContent;
@@ -207,6 +207,18 @@ test('over MCP a program takes an account, reports, and sees what others take le
   assert.equal((await client.tool('take_account', { program: 'kakka', ...key })).structuredContent.account, 'work');
   assert.equal((await client.tool('renew_account', key)).structuredContent.granted, true);
   assert.equal((await client.tool('give_back_account', { ...key, costUsd: 0.4 })).structuredContent.ended, true);
+  await client.close();
+});
+
+test('the pool is the same wherever the same accounts are, under any name, and names none', needsFileBackend, async () => {
+  const client = connect();
+  const pool = async () => (await client.tool('fuel', {})).structuredContent.pool;
+  const first = await pool();
+  assert.match(first, /^[0-9a-f]{16}$/);
+  fs.renameSync(path.join(paths.store, 'home'), path.join(paths.store, 'zeta'));
+  assert.equal(await pool(), first);
+  fs.rmSync(path.join(paths.store, 'zeta'), { recursive: true });
+  assert.notEqual(await pool(), first);
   await client.close();
 });
 
