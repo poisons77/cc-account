@@ -11,6 +11,7 @@ import {
   writeCredentials,
 } from './credentials.js';
 import { readJsonIfPresent, readJsonOr, writeFileAtomic, writeJsonAtomic } from './jsonFile.js';
+import { withLockSync } from './lock.js';
 import { joinRotation, leaveRotation, paceRanking } from './paceRotation.js';
 import { confinedTo } from './paths.js';
 import { updateRotationState } from './rotationState.js';
@@ -346,11 +347,22 @@ function installLogin(paths, name, { blob, oauthAccount }, { credsOnly = false }
   return status;
 }
 
+// A switch takes a second or two; one held this long was killed midway.
+const SWITCH_STALE_MS = 30 * 1000;
+const SWITCH_WAIT_MS = 15 * 1000;
+
 /**
  * Swap in a saved account. Deliberately does not require Claude Code to be
- * closed: it re-reads credentials on its next API call.
+ * closed: it re-reads credentials on its next API call. One switch at a time: the live account is
+ * named and its token read in two steps, and a second switch between them would file one account's
+ * token under another's name.
  */
-export function useAccount(paths, name, { credsOnly = false } = {}) {
+export function useAccount(paths, name, options) {
+  requireSnapshot(paths, name);
+  return withLockSync(paths.switching, () => swapIn(paths, name, options), { staleMs: SWITCH_STALE_MS, waitMs: SWITCH_WAIT_MS });
+}
+
+function swapIn(paths, name, { credsOnly = false } = {}) {
   const target = requireSnapshot(paths, name);
   const current = authStatus();
 

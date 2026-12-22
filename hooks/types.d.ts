@@ -51,6 +51,8 @@ export type Alerts = {
   offers: { text: string }[]
   /** What cc-pace's rotation stopped to ask; it waits for a person. */
   question: { text: string; at: number } | null
+  /** The automatic switch of the last minutes. */
+  moved: { text: string; at: number } | null
   notices: boolean
 }
 

@@ -3,6 +3,7 @@ import path from 'node:path';
 import readline from 'node:readline/promises';
 
 import { alerts } from '../src/alerts.js';
+import { switchIfDue } from '../src/autoSwitch.js';
 import { fuelReport } from '../src/fuelReport.js';
 import { runMcpServer } from '../src/mcpServer.js';
 import { addOffer, dropOffer, listOffers, WEEKLY_RESET } from '../src/offers.js';
@@ -583,7 +584,10 @@ try {
   case 'fuel': {
     await refreshUsage(paths);
     // Started by a session's minute poll to keep the readings going: nobody reads an answer.
-    if (flags.has('--refresh')) break;
+    if (flags.has('--refresh')) {
+      switchIfDue(paths);
+      break;
+    }
     if (listAccounts(paths).length === 0) die('No accounts saved. Run: cc-account save <name>');
     console.log(fuelText(fuelReport(paths, { model: name })));
     break;
@@ -802,6 +806,7 @@ try {
           hold: state.hold && { ...state.hold, text: holdText(state.hold) },
           forecast: state.forecast && { ...state.forecast, text: forecastLine(state.forecast) },
           offers: state.offers.map((offer) => ({ ...offer, text: offerText(offer) })),
+          moved: state.moved && { ...state.moved, text: `Switched to '${state.moved.to}': '${state.moved.from}' ${state.moved.back ? 'was the fallback' : 'reached its limit'}.` },
           question: state.question && { ...state.question, text: questionText(state.question) },
         }),
       );

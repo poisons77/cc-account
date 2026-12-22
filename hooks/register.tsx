@@ -43,8 +43,8 @@ const menu = atom(
 )
 const alerts = atom(
   { plugin: 'cc-account', key: 'alerts' } as const,
-  { logins: [], hold: null, offers: [], question: null, notices: true } as Alerts,
-  { shape: 'alerts-3' },
+  { logins: [], hold: null, offers: [], question: null, moved: null, notices: true } as Alerts,
+  { shape: 'alerts-4' },
 )
 
 function cli($: EngineInterface, argv: string[], timeoutMs = CLI_MS) {
@@ -203,6 +203,7 @@ async function refresh($: EngineInterface) {
   if (next.question && next.question.at !== previous?.question?.at) {
     $.ui.toast(next.question.text, { timeoutMs: NOTICE_MS })
   }
+  if (next.moved && next.moved.at !== previous?.moved?.at) $.ui.toast(next.moved.text, { timeoutMs: NOTICE_MS })
   const known = new Set((previous?.offers ?? []).map(offer => offer.text))
   for (const offer of next.offers) {
     if (!known.has(offer.text)) $.ui.toast(offer.text, { timeoutMs: NOTICE_MS })

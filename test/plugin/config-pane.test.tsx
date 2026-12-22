@@ -292,6 +292,18 @@ test('a free reset to take is toasted once, not at every poll', async ($, on) =>
   expect(shown).toEqual([offer.text])
 })
 
+test('an automatic switch is toasted once', async ($, on) => {
+  const clock = mock.clock(on)
+  const moved = { text: "Switched to 'home': 'work' reached its limit.", at: 1 }
+  engine(on, { alerts: () => ({ ...QUIET, moved }) })
+  const shown = toasts(on)
+
+  await $.session.start({ cwd: '/', surface: 'terminal', isInteractive: true })
+  await clock.settle()
+  await clock.advance(60_000)
+  expect(shown).toEqual([moved.text])
+})
+
 for (const surface of ['terminal', 'desktop'] as const) {
   test(`every session is told when all accounts run out, and again when one is back (${surface})`, async ($, on) => {
     const clock = mock.clock(on)

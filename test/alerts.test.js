@@ -84,7 +84,7 @@ test('alerts pass on cc-pace\'s hold and forecast while they are fresh, and drop
 });
 
 test('without cc-pace there is no hold and no forecast, only logins', () => {
-  assert.deepEqual(alerts(paths), { logins: [], hold: null, forecast: null, offers: [], question: null, notices: true });
+  assert.deepEqual(alerts(paths), { logins: [], hold: null, forecast: null, offers: [], question: null, moved: null, notices: true });
 });
 
 test('a question cc-pace stopped on is passed on only while the account it was asked on is live', () => {

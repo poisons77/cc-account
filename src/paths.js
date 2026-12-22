@@ -43,6 +43,8 @@ export function resolvePaths(
     autoConnectTried: path.join(store, '.auto-connect-tried'),
     // How full each account is, as last read from Anthropic, and when a session last asked for it.
     usage: path.join(store, 'usage.json'),
+    // Held while an account is swapped in, so two switches at once never mix their logins.
+    switching: path.join(store, '.switching'),
     usageTried: path.join(store, '.usage-tried'),
     // Free resets and boosts the person typed in, since only claude.ai shows them.
     offers: path.join(store, 'offers.json'),

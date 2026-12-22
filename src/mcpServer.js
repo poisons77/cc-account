@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 
 import { accountDir } from './accounts.js';
+import { switchIfDue } from './autoSwitch.js';
 import { fuelReport } from './fuelReport.js';
 import { readJson, readJsonOr } from './jsonFile.js';
 import { parseLine, readLines } from './jsonLines.js';
@@ -171,6 +172,7 @@ export function runMcpServer(paths, { input, output, lookEveryMs = LOOK_EVERY_MS
     async function look() {
       try {
         const next = await fuelAnswer(paths);
+        switchIfDue(paths);
         if (told && worthTelling(told, next)) send({ method: 'notifications/resources/updated', params: { uri: FUEL_URI } });
         else if (told) return;
         told = next;

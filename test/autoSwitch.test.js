@@ -1,0 +1,134 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+import { afterEach, beforeEach, test } from 'node:test';
+
+import { authStatus, saveAccount } from '../src/accounts.js';
+import { alerts } from '../src/alerts.js';
+import { switchIfDue } from '../src/autoSwitch.js';
+import { readRotationState, updateRotationState } from '../src/rotationState.js';
+import { login, sandbox } from './helpers.js';
+
+const DAY = 86400;
+const options = { skip: process.platform === 'darwin' && 'switching goes through the Keychain on macOS' };
+
+let box;
+let paths;
+let now;
+
+/** Readings of `{ name: [used, seconds to its reset] }`, made `ago` seconds ago. */
+function readings(byName, ago = 0) {
+  const accounts = Object.fromEntries(
+    Object.entries(byName).map(([name, [used, left]]) => [
+      name,
+      { windows: { seven_day: { used, resets: now + left } }, models: [], extra: null, readAt: now - ago, retryAt: now + DAY, problem: null, trail: [] },
+    ]),
+  );
+  fs.writeFileSync(paths.usage, JSON.stringify({ accounts }));
+}
+
+function rotation(block) {
+  fs.mkdirSync(path.dirname(paths.paceConfig), { recursive: true });
+  fs.writeFileSync(paths.paceConfig, JSON.stringify({ rotation: block }));
+}
+
+const live = () => authStatus().email;
+
+beforeEach(() => {
+  if (options.skip) return;
+  box = sandbox();
+  paths = box.paths;
+  now = Math.floor(Date.now() / 1000);
+  for (const name of ['spare', 'home', 'work']) {
+    login(paths, `${name}@example.com`);
+    saveAccount(paths, name);
+  }
+  updateRotationState(paths, { active: 'work', email: 'work@example.com', switchedAt: now - 600 });
+  // The write above dates the switch as now.
+  const state = path.join(paths.store, 'rotation-state.json');
+  fs.writeFileSync(state, JSON.stringify({ ...readRotationState(paths), switchedAt: now - 600 }));
+  rotation({ accounts: ['work', 'home', 'spare'], buckets: { seven_day: 90 } });
+});
+
+afterEach(() => {
+  if (!options.skip) box.restore();
+});
+
+test('at its limit the live account is left for the one the plan uses next, and sessions are told', options, () => {
+  readings({ work: [89, 3 * DAY], home: [20, 5 * DAY], spare: [20, 2 * DAY] });
+  assert.equal(switchIfDue(paths, now), null, 'under its limit');
+
+  readings({ work: [90, 3 * DAY], home: [20, 5 * DAY], spare: [20, 2 * DAY] });
+  assert.deepEqual(switchIfDue(paths, now), { from: 'work', to: 'spare', back: false, at: now });
+  assert.equal(live(), 'spare@example.com');
+  assert.equal(readRotationState(paths).active, 'spare');
+  assert.equal(alerts(paths, now * 1000).moved.to, 'spare');
+  assert.equal(alerts(paths, (now + 600) * 1000).moved, null);
+});
+
+test('nothing moves with the rotation off or unset, right after a switch, or on old readings', options, () => {
+  const spent = { work: [95, 3 * DAY], home: [20, 5 * DAY], spare: [20, 2 * DAY] };
+  readings(spent, 1800);
+  assert.equal(switchIfDue(paths, now), null, 'read half an hour ago');
+
+  readings(spent);
+  rotation({ enabled: false, accounts: ['work', 'home'], buckets: { seven_day: 90 } });
+  assert.equal(switchIfDue(paths, now), null);
+  fs.rmSync(paths.paceConfig);
+  assert.equal(switchIfDue(paths, now), null);
+
+  rotation({ accounts: ['work', 'home', 'spare'], buckets: { seven_day: 90 } });
+  assert.equal(switchIfDue(paths, now - 500), null, 'switched 100 seconds before');
+  assert.equal(live(), 'work@example.com');
+});
+
+test('a question the rotation stopped on is left for the person', options, () => {
+  readings({ work: [95, 3 * DAY], home: [20, 5 * DAY], spare: [20, 2 * DAY] });
+  fs.writeFileSync(paths.paceState, JSON.stringify({ ask: { reason: 'spent', on: 'work', name: 'work', used: 95, at: now } }));
+  assert.equal(switchIfDue(paths, now), null);
+});
+
+test('switches made at the same moment never file one account under another', options, async () => {
+  const names = ['home', 'spare', 'home', 'spare', 'home'];
+  const code = (name) => `import('${new URL('../src/accounts.js', import.meta.url)}').then(async (a) => a.useAccount((await import('${new URL('../src/paths.js', import.meta.url)}')).resolvePaths(), '${name}'))`;
+  const ended = await Promise.all(
+    names.map((name) => new Promise((resolve) => spawn(process.execPath, ['--input-type=module', '-e', code(name)], { env: process.env }).on('close', resolve))),
+  );
+  assert.deepEqual(ended, [0, 0, 0, 0, 0]);
+  for (const name of ['work', 'home', 'spare']) {
+    const blob = JSON.parse(fs.readFileSync(path.join(paths.store, name, '.credentials.json'), 'utf8'));
+    assert.equal(blob.email, `${name}@example.com`);
+  }
+  assert.equal(fs.existsSync(paths.switching), false);
+});
+
+test('an account that is full, outside the rotation or with a login about to end is never the target', options, () => {
+  rotation({ accounts: ['work', 'home'], buckets: { seven_day: 90 } });
+  readings({ work: [95, 3 * DAY], home: [91, 5 * DAY], spare: [0, 2 * DAY] });
+  assert.equal(switchIfDue(paths, now), null);
+
+  readings({ work: [95, 3 * DAY], home: [10, 5 * DAY], spare: [0, 2 * DAY] });
+  const file = path.join(paths.store, 'home', '.credentials.json');
+  fs.writeFileSync(file, JSON.stringify({ email: 'home@example.com', claudeAiOauth: { refreshTokenExpiresAt: (now + 1800) * 1000 } }));
+  assert.equal(switchIfDue(paths, now), null);
+});
+
+test('an account signed in by hand since the last switch is left alone', options, () => {
+  readings({ work: [95, 3 * DAY], home: [20, 5 * DAY], spare: [20, 2 * DAY] });
+  login(paths, 'other@example.com');
+  assert.equal(switchIfDue(paths, now), null);
+  assert.equal(live(), 'other@example.com');
+});
+
+test('a fallback is used while the primary is full, and left once it is free again', options, () => {
+  rotation({ primary: 'work', fallback: 'home', buckets: { seven_day: 90 } });
+  readings({ work: [95, 3 * DAY], home: [20, 5 * DAY] });
+  assert.equal(switchIfDue(paths, now).to, 'home');
+  readings({ work: [95, 3 * DAY], home: [20, 5 * DAY] });
+  now += 600;
+  readings({ work: [95, 3 * DAY], home: [30, 5 * DAY] });
+  assert.equal(switchIfDue(paths, now), null);
+  readings({ work: [0, 7 * DAY], home: [30, 5 * DAY] });
+  assert.deepEqual(switchIfDue(paths, now), { from: 'home', to: 'work', back: true, at: now });
+});

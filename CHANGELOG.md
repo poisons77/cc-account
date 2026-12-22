@@ -4,6 +4,19 @@ Every release since 0.4.0 is also on [GitHub Releases](https://github.com/poison
 and every release on npm as [`cc-account`](https://www.npmjs.com/package/cc-account). The plugin
 carries the same version: `/plugin update cc-account` to get it.
 
+## 0.13.0 - 2026-12-22
+
+**Added**
+
+- Automatic switching no longer needs a status line: with a rotation set, cc-account leaves an account at
+  its limit on its own readings, in headless sessions too, and tells every open session. It works
+  beside cc-pace, on the same limits.
+
+**Fixed**
+
+- Two switches at the same moment wait for each other, so one account's login can never be saved under
+  another's name.
+
 ## 0.12.0 - 2026-12-22
 
 **Changed**

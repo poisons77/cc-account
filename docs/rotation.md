@@ -175,8 +175,9 @@ On Linux and macOS the same job is a `systemd` timer, a `launchd` agent, or an `
 
 ## Limits
 
-Rotation runs **when the status line renders**. A threshold crossed during a long subagent run is
-missed until the next main-loop turn.
+cc-pace rotates **when the status line renders**. Headless sessions, long subagent runs and other
+programs are covered by cc-account's own check, which follows the same limits about every five minutes and
+needs the plugin: see Automatic switching in the README.
 
 With primary and fallback, the engine does not check whether the fallback is worth switching to
 before moving. With both accounts near their weekly caps it moves anyway, then reports

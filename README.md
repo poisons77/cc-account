@@ -285,8 +285,15 @@ on its last day. A weekly reset you take is noticed and removed from the list by
 
 While an account has a free weekly reset waiting, its weekly switching limit is lifted to 99%: the reset
 gives the whole week back, so what the limit keeps aside would be lost. Once you take the reset, the
-limit counts again. The 5-hour limit always counts. The automatic switching follows this with cc-pace
-0.8.0 or later.
+limit counts again. The 5-hour limit always counts.
+
+### Automatic switching
+
+With the plugin and a rotation set in `/cc-account config`, the live account is left for the next one of
+the plan when it reaches its limit, within about five minutes. This follows cc-account's own readings, so it works in
+headless sessions and with any status line or none, and every open session is told. Any session with the
+plugin, headless included, or a program connected over MCP keeps it going; with none of them running,
+nothing switches. An account read only through the live login, one without a lane, is not a target.
 
 ### For other programs, over MCP
 
@@ -346,13 +353,13 @@ account that is already saved, which `renew` signs in again instead.
 ## With cc-pace
 
 cc-account and [cc-pace](https://github.com/poisons77/cc-pace) are two separate tools, each
-complete on its own. Installed together, they become one: **cc-pace watches usage and decides where
-to go; cc-account switches and keeps logins alive.**
+complete on its own. Installed together, they become one: **cc-pace shows usage as you work and
+reacts at once; cc-account switches, plans and keeps logins alive.**
 
 | | Alone | Together |
 |---|---|---|
 | cc-account | Saves, switches, renews and adds accounts; warns before a login ends; `rotate` picks the account switched away from longest ago. | `rotate` follows cc-pace's ranking; `list` adds each account's use and the forecast for all of them; `status` shows each account's last reading; every session hears when all accounts run out, when work can resume, and when rotation stops to ask. |
-| cc-pace | Shows usage, pace and burn in the status line. | Switches accounts by itself before one runs dry, skips any login in its last hour, and forecasts whether the quota of all accounts lasts until the resets. |
+| cc-pace | Shows usage, pace and burn in the status line. | Switches at the very render that reaches the limit, skips any login in its last hour, and forecasts whether the quota of all accounts lasts until the resets. |
 
 Each holds what the other does not. The rate-limit windows arrive in the Claude Code status line
 payload at every render, which is cc-pace's input - and that payload carries no account identity, which

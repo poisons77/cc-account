@@ -31,6 +31,20 @@ export function takeLock(file, staleMs) {
   return false;
 }
 
+/** `withLock` for work that must not be interrupted by anything else in this process either. */
+export function withLockSync(file, work, { staleMs, waitMs }) {
+  const deadline = Date.now() + waitMs;
+  while (!takeLock(file, staleMs)) {
+    if (Date.now() > deadline) throw new Error('Another switch is still running. Nothing was changed. Try again in a moment.');
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+  }
+  try {
+    return work();
+  } finally {
+    fs.rmSync(file, { force: true });
+  }
+}
+
 /** Run `work` alone among all processes, waiting a moment for whoever holds the lock `file`. */
 export async function withLock(file, work, { staleMs = 10_000, waitMs = 3000 } = {}) {
   const deadline = Date.now() + waitMs;

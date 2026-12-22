@@ -7,6 +7,8 @@ import { readRotationState } from './rotationState.js';
 import { sessionNotices } from './settings.js';
 
 const DAY_SECS = 86400;
+// Long enough for every session's minute poll to see a switch once.
+const MOVE_TOLD_SECS = 3 * 60;
 
 function dueOffers(paths, now) {
   let accounts;
@@ -42,6 +44,7 @@ function dueOffers(paths, now) {
  * - `offers`: each free reset to take now: in its last day, or with the account's week `full`. One
  *   that would give nothing back, its week or its model's limit still unused, is left out, and so
  *   is one whose week starts again by itself within a day.
+ * - `moved`: the automatic switch of the last minutes, `{ from, to, at }`, or null.
  * - `notices`: whether sessions are told about `hold` at all.
  */
 export function alerts(paths, now = Date.now()) {
@@ -61,6 +64,7 @@ export function alerts(paths, now = Date.now()) {
     forecast: outlook?.forecast ?? null,
     offers: dueOffers(paths, Math.floor(now / 1000)),
     question: paceQuestion(paths, live.active ?? null),
+    moved: Math.floor(now / 1000) - (live.moved?.at ?? 0) <= MOVE_TOLD_SECS ? live.moved : null,
     notices: sessionNotices(paths),
   };
 }
