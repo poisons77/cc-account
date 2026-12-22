@@ -60,6 +60,19 @@ test('a burn the pool can sustain lasts the window', () => {
   );
 });
 
+test('a free reset refills its account once: when nothing is left, or at its deadline', () => {
+  const rate = () => 1 / HOUR;
+  const dryAfter = (account) => {
+    const { runsOutAt } = simulate([account], rate, WEEK, NOW);
+    return Math.round((runsOutAt - NOW) / HOUR);
+  };
+  const account = { name: 'a', used: 90, resets: NOW + 6 * DAY };
+  assert.equal(dryAfter(account), 10);
+  assert.equal(dryAfter({ ...account, resetBy: NOW + 2 * DAY }), 110, '10 left, then a whole account');
+  assert.equal(dryAfter({ ...account, resetBy: NOW + 4 * HOUR }), 104, 'at the deadline, whatever is left');
+  assert.equal(simulate([{ ...account, resetBy: NOW + 2 * DAY }], rate, WEEK, NOW).resumesAt, NOW + 6 * DAY);
+});
+
 test('the ledger adds up the climbs of every account, and a new week counts from zero', () => {
   assert.equal(ledgerOf([]), undefined);
   assert.deepEqual(ledgerOf([[[NOW, 10]], []]), { since: NOW, hours: {} }, 'a first reading is a baseline');

@@ -86,6 +86,18 @@ test('the forecast counts what every account spent, and leaves out a login about
   assert.deepEqual(forecast.accounts.map(({ name }) => name).sort(), ['home', 'work']);
 });
 
+test('a free weekly reset not used yet raises what the forecast allows', () => {
+  const hours = [4, 3, 2, 1, 0].map((ago) => now - ago * 3600);
+  accounts({ work: [80, 5 * DAY], home: [80, 6 * DAY] }, { work: hours.map((at, index) => [at, 72 + 2 * index]) });
+  const allowed = () => {
+    publishOutlook(paths, now);
+    return rotationOutlook(paths, now).forecast.allowed;
+  };
+  const without = allowed();
+  write(paths.offers, [{ account: 'work', kind: 'weekly-reset', until: now + 2 * DAY }]);
+  assert.ok(allowed() > without, `more than ${without}% an hour`);
+});
+
 test('hours worked are remembered from the line, the prompts and the readings', () => {
   const hour = Math.floor(now / 3600);
   accounts({ work: [50, 3 * DAY], home: [20, 5 * DAY] }, { work: [[now - 7200, 48], [now - 3600, 50]] });

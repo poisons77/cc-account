@@ -406,7 +406,7 @@ Set it in `/cc-account config`: which accounts take turns, and how full each may
 is under [Automatic switching](#automatic-switching).
 
 `rotate` picks the best account at any moment, `status` shows each account's last reading, and `list` adds a
-forecast for all of them, from what they used and the hours you work:
+forecast for all of them, from what they used, the hours you work and the free weekly resets noted with `offer`:
 
 ```
 * work      me@company.com  [max]  weekly 8%, resets Sun 8 Nov 07:00  login expires in 7d

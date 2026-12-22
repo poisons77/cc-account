@@ -2,6 +2,7 @@ import { EXPIRY_URGENT_MS } from './accounts.js';
 import { inRotation, modeOf } from './bars.js';
 import { fuelReport } from './fuelReport.js';
 import { readJsonOr, writeJsonAtomic } from './jsonFile.js';
+import { WEEKLY_RESET } from './offers.js';
 import { readLineConfig } from './rotationConfig.js';
 import { computePace } from './statusline/pace.js';
 import { ledgerOf, outlook, promptHistoryPath, readActivity, simulate, workedHours } from './statusline/pool.js';
@@ -43,11 +44,17 @@ export function rankAccounts(report, rotation, now) {
  * refills once a week, so N of them sustain N.0x. An account whose login is about to end is not
  * counted. `rate` and `allowed` are the burn per hour of work, all accounts together, and the most
  * they sustain; the stop and refill are played forward from them over the hours this person works, or
- * from `burn` held around the clock while there is no work pattern yet.
+ * from `burn` held around the clock while there is no work pattern yet. Unused free weekly resets count,
+ * as they do in the fuel plan, so the two never disagree on whether there is room.
  */
 function forecast(report, ranked, ledger, activity, now) {
   const counted = report.accounts.filter(({ name }) => ranked.some((entry) => entry.name === name && entry.reason !== 'login'));
-  const accounts = counted.map(({ name, week }) => ({ name, used: week ? Math.round(week.used) : null, resets: week?.resets ?? null }));
+  const accounts = counted.map(({ name, week, offers }) => ({
+    name,
+    used: week ? Math.round(week.used) : null,
+    resets: week?.resets ?? null,
+    resetBy: offers.find((offer) => offer.kind === WEEKLY_RESET)?.until ?? null,
+  }));
   const week = report.accounts.find((account) => account.active)?.week;
   const limit = week && { used_percentage: week.used, resets_at: week.resets };
 

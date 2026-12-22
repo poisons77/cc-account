@@ -4,6 +4,13 @@ Every release since 0.4.0 is also on [GitHub Releases](https://github.com/poison
 and every release on npm as [`cc-account`](https://www.npmjs.com/package/cc-account). The plugin
 carries the same version: `/plugin update cc-account` to get it.
 
+## Unreleased
+
+**Fixed**
+
+- The forecast in the status line and in `list` counts the free weekly resets not used yet, as `fuel` does. It showed a
+  stop, and told you to slow down, while there was room.
+
 ## 0.17.0 - 2026-12-22
 
 **Added**
