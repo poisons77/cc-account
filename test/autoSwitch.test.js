@@ -3,11 +3,13 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, test } from 'node:test';
 
 import { authStatus, saveAccount } from '../src/accounts.js';
 import { alerts } from '../src/alerts.js';
 import { switchIfDue } from '../src/autoSwitch.js';
+import { runMcpServer } from '../src/mcpServer.js';
 import { readRotationState, updateRotationState } from '../src/rotationState.js';
 import { login, sandbox } from './helpers.js';
 
@@ -88,6 +90,16 @@ test('a question the rotation stopped on is left for the person', options, () =>
   readings({ work: [95, 3 * DAY], home: [20, 5 * DAY], spare: [20, 2 * DAY] });
   fs.writeFileSync(paths.paceState, JSON.stringify({ ask: { reason: 'spent', on: 'work', name: 'work', used: 95, at: now } }));
   assert.equal(switchIfDue(paths, now), null);
+});
+
+test('a program that only asks how much to push keeps the switching going', options, async () => {
+  readings({ work: [95, 3 * DAY], home: [20, 5 * DAY], spare: [20, 2 * DAY] });
+  const [input, output] = [new PassThrough(), new PassThrough()];
+  const ended = runMcpServer(paths, { input, output });
+  input.end(`${JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'fuel', arguments: {} } })}\n`);
+  await ended;
+  assert.equal(JSON.parse(output.read().toString()).result.isError, undefined);
+  assert.equal(live(), 'spare@example.com');
 });
 
 test('switches made at the same moment never file one account under another', options, async () => {

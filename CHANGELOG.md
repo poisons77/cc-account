@@ -4,6 +4,13 @@ Every release since 0.4.0 is also on [GitHub Releases](https://github.com/poison
 and every release on npm as [`cc-account`](https://www.npmjs.com/package/cc-account). The plugin
 carries the same version: `/plugin update cc-account` to get it.
 
+## 0.14.1 - 2026-12-22
+
+**Fixed**
+
+- A program that asks `fuel` over MCP keeps automatic switching going too; before, only one subscribed to
+  `cc-account://fuel` did.
+
 ## 0.14.0 - 2026-12-22
 
 **Added**

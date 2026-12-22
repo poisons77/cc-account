@@ -120,6 +120,11 @@ function poolOf(paths, accounts) {
 async function fuelAnswer(paths, { model = null, program = null, taking, share = 1 } = {}) {
   if (taking !== undefined && !program) throw new Error("'taking' needs 'program'.");
   await refreshUsage(paths);
+  try {
+    switchIfDue(paths);
+  } catch {
+    // The amount is owed whether or not a switch could be made; the next question tries it again.
+  }
   const learned = dollarsPerPercent(readLeases(paths).costs, readUsage(paths));
   const price = learned ?? estimatedDollars(paths);
   if (taking !== undefined) await noteTake(paths, program, taking / price);
@@ -172,7 +177,6 @@ export function runMcpServer(paths, { input, output, lookEveryMs = LOOK_EVERY_MS
     async function look() {
       try {
         const next = await fuelAnswer(paths);
-        switchIfDue(paths);
         if (told && worthTelling(told, next)) send({ method: 'notifications/resources/updated', params: { uri: FUEL_URI } });
         else if (told) return;
         told = next;
