@@ -1,5 +1,6 @@
 import { requireSnapshot } from './accounts.js';
 import { readJsonOr, writeJsonAtomic } from './jsonFile.js';
+import { readRotationState, updateRotationState } from './rotationState.js';
 
 /**
  * What Anthropic gives an account for a while and shows only on claude.ai, typed in by the person:
@@ -22,6 +23,16 @@ const readAll = (paths) => {
 export const listOffers = (paths, now = unixNow()) =>
   readAll(paths).filter((offer) => offer.until > now).sort((a, b) => a.until - b.until);
 
+/**
+ * Tell cc-pace which accounts have a free weekly reset, and until when: it uses such an account past
+ * its switching limit. Writes only when something changed.
+ */
+export function publishResets(paths, now = unixNow()) {
+  const resets = {};
+  for (const { account, kind, until } of listOffers(paths, now)) if (kind === WEEKLY_RESET) resets[account] = until;
+  if (JSON.stringify(readRotationState(paths).resets ?? {}) !== JSON.stringify(resets)) updateRotationState(paths, { resets });
+}
+
 /** `2026-12-25` and `15:59` in the local time zone, as unix seconds. */
 function parseUntil(date, time = '23:59') {
   const moment = new Date(`${date}T${time}`);
@@ -40,6 +51,7 @@ export function addOffer(paths, account, kind, date, time, now = unixNow()) {
   if (until <= now) throw new Error('That moment has passed already.');
   const offer = { account, kind, until };
   writeJsonAtomic(paths.offers, [...listOffers(paths, now), offer]);
+  publishResets(paths, now);
   return offer;
 }
 
@@ -49,5 +61,6 @@ export function dropOffer(paths, account, kind, now = unixNow()) {
   const at = offers.findIndex((offer) => offer.account === account && offer.kind === kind);
   if (at < 0) return null;
   writeJsonAtomic(paths.offers, offers.toSpliced(at, 1));
+  publishResets(paths, now);
   return offers[at];
 }

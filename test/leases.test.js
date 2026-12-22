@@ -6,7 +6,7 @@ import { afterEach, beforeEach, test } from 'node:test';
 
 import { saveAccount } from '../src/accounts.js';
 import { laneDir } from '../src/lanes.js';
-import { dollarsPerPercent, endLease, noteTake, readLeases, renewLease, takeLease } from '../src/leases.js';
+import { dollarsPerPercent, endLease, estimatedDollars, noteTake, readLeases, renewLease, takeLease } from '../src/leases.js';
 import { runMcpServer } from '../src/mcpServer.js';
 import { updateRotationState } from '../src/rotationState.js';
 import { login, readJson, sandbox } from './helpers.js';
@@ -145,6 +145,19 @@ test('the price of one percent is learned from what turns cost, and only once en
   assert.equal(dollarsPerPercent([], {}), null);
 });
 
+test('before anything was learned, one percent is priced by the size of the plan', needsFileBackend, () => {
+  const tier = (name, organizationRateLimitTier) => {
+    const file = path.join(paths.store, name, 'oauthAccount.json');
+    fs.writeFileSync(file, JSON.stringify({ ...readJson(file), organizationRateLimitTier }));
+  };
+  assert.equal(estimatedDollars(paths), 0.7, 'an unknown plan counts as the smallest');
+  tier('work', 'default_claude_max_20x');
+  tier('home', 'default_claude_max_20x');
+  assert.equal(estimatedDollars(paths), 14);
+  tier('home', 'default_claude_max_5x');
+  assert.equal(estimatedDollars(paths), 3.5);
+});
+
 /** A client of the server: `call` sends a request and gives its answer, `heard` holds the notifications. */
 function connect(options = {}) {
   const [input, output] = [new PassThrough(), new PassThrough()];
@@ -183,11 +196,12 @@ test('over MCP a program takes an account, reports, and sees what others take le
   }
 
   const before = (await client.tool('fuel', {})).structuredContent;
-  assert.equal(before.account, 'work');
-  assert.equal(before.free, null, 'the last hour is not measured yet');
+  assert.deepEqual(Object.keys(before).sort(), ['estimated', 'free', 'freeAt', 'most', 'push', 'target', 'using', 'version'], 'no account in the answer');
+  assert.deepEqual([before.free, before.using, before.push], [null, null, null], 'the last hour is not measured yet');
+  assert.equal(before.estimated, true);
   const after = (await client.tool('fuel', { program: 'other', taking: 1, share: 0.5 })).structuredContent;
-  assert.ok(Math.abs(after.free - (after.rate - 1) / 2) < 1e-6);
-  assert.match(before.accounts[0].id, /^[0-9a-f]{16}$/);
+  assert.ok(Math.abs(after.free - (after.target - 1) / 2) < 1e-6);
+  assert.ok(Math.abs(after.push - after.target) < 1e-6);
 
   const key = { work: 'ticket-9', turn: 'a' };
   assert.equal((await client.tool('take_account', { program: 'kakka', ...key })).structuredContent.account, 'work');
@@ -209,12 +223,12 @@ test('over MCP a wrong request is refused in words, and the server goes on', nee
   await client.close();
 });
 
-test('a subscribed program is told when the account to use changes', needsFileBackend, async () => {
+test('a subscribed program is told when the amount changes', needsFileBackend, async () => {
   const client = connect({ lookEveryMs: 20 });
   await client.call('resources/subscribe', { uri: 'cc-account://fuel' });
   await new Promise((resolve) => setTimeout(resolve, 100));
   assert.deepEqual(client.heard, []);
-  readings({ work: [100, DAY], home: [20, 5 * DAY] });
+  readings({ work: [100, DAY], home: [80, 5 * DAY] });
   for (let tries = 0; tries < 100 && client.heard.length === 0; tries += 1) await new Promise((resolve) => setTimeout(resolve, 20));
   assert.deepEqual(client.heard[0], { jsonrpc: '2.0', method: 'notifications/resources/updated', params: { uri: 'cc-account://fuel' } });
   await client.close();

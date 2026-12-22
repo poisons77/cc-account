@@ -1,9 +1,5 @@
-import { createHash } from 'node:crypto';
-import path from 'node:path';
-
-import { accountDir, accountsWithExpiry } from './accounts.js';
-import { fuelPlan, pace } from './fuel.js';
-import { readJsonOr } from './jsonFile.js';
+import { accountsWithExpiry } from './accounts.js';
+import { fuelPlan, pace, RESET_BAR } from './fuel.js';
 import { listOffers, WEEKLY_RESET } from './offers.js';
 import { readPaceConfig } from './paceRotation.js';
 import { readRotationState } from './rotationState.js';
@@ -17,12 +13,6 @@ function current(window, now) {
   if (window.resets > now) return window;
   const weeks = Math.floor((now - window.resets) / WEEK) + 1;
   return { ...window, used: 0, resets: window.resets + weeks * WEEK };
-}
-
-/** The same short id on every machine that holds the account, whatever its name there. */
-function stableId(paths, { name, meta }) {
-  const uuid = readJsonOr(path.join(accountDir(paths, name), 'oauthAccount.json'), {})?.accountUuid ?? meta.email ?? name;
-  return createHash('sha256').update(uuid).digest('hex').slice(0, 16);
 }
 
 /** Whether a window stands at the limit the account may be used up to. */
@@ -54,19 +44,22 @@ export function fuelReport(paths, { model = null, now = Math.floor(Date.now() / 
 
   const accounts = accountsWithExpiry(paths, live.email ?? null).map((account) => {
     const reading = readings[account.name];
+    const own = offers.filter((offer) => offer.account === account.name).map(({ kind, until }) => ({ kind, until }));
+    const hasReset = own.some((offer) => offer.kind === WEEKLY_RESET);
     const week = reading?.windows && current(reading.windows.seven_day, now);
     const fiveHour = reading?.windows?.five_hour?.resets > now ? reading.windows.five_hour : null;
     return {
       name: account.name,
-      id: stableId(paths, account),
       active: account.active,
       refused: refusal(rotation, account, reading, now),
-      full: atBar(rotation, account.name, 'seven_day', week, now) || atBar(rotation, account.name, 'five_hour', fiveHour, now),
+      full:
+        (atBar(rotation, account.name, 'seven_day', week, now) && (!hasReset || week.used >= RESET_BAR)) ||
+        atBar(rotation, account.name, 'five_hour', fiveHour, now),
       week: week ?? null,
       fiveHour,
       models: (reading?.models ?? []).map((entry) => current(entry, now)),
       extra: reading?.extra ?? null,
-      offers: offers.filter((offer) => offer.account === account.name).map(({ kind, until }) => ({ kind, until })),
+      offers: own,
       loginEndsAt: account.expiresAt === null ? null : Math.floor(account.expiresAt / 1000),
       readAt: reading?.readAt ?? null,
       problem: reading?.problem ?? null,

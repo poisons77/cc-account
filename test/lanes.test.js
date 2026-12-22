@@ -5,9 +5,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, test } from 'node:test';
 
-import { listAccounts, saveAccount } from '../src/accounts.js';
+import { listAccounts } from '../src/accounts.js';
 import { ensureLane, laneDir, laneHeaders, lanePaths, laneStatus } from '../src/lanes.js';
-import { login, readJson, sandbox } from './helpers.js';
+import { login, readJson, sandbox, savedAccount } from './helpers.js';
 
 const CLI = fileURLToPath(new URL('../bin/cc-account.js', import.meta.url));
 const MINUTE_MS = 60 * 1000;
@@ -22,7 +22,7 @@ beforeEach(() => {
   box = sandbox();
   paths = box.paths;
   login(paths, 'work@example.com');
-  saveAccount(paths, 'work');
+  savedAccount(paths, 'work');
 });
 
 afterEach(() => {

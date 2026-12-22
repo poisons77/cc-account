@@ -1,10 +1,16 @@
 /**
  * How much to use now, and on which account. Everything is in percent of one account's week, the
  * unit Anthropic reports, and in percent per hour. The answer comes from playing the coming days
- * forward at a steady pace: each account is used up to its bar, a free weekly reset is taken when
+ * forward at a steady pace: each account is used up to its bar (see `RESET_BAR`), a free weekly reset is taken when
  * nothing else is left or at its deadline, and a week that ends starts full again.
  */
 const HOUR = 3600;
+/**
+ * How far an account with an unused free weekly reset is used, whatever its own bar: the reset gives
+ * everything back, so what the bar keeps would be thrown away. The last percent stays, so a session
+ * moves on before a turn is cut off. cc-pace switches at the same number (`FREE_RESET_AT`).
+ */
+export const RESET_BAR = 99;
 const WEEK = 7 * 86400;
 const STEP = HOUR / 4;
 // Beyond this pace no real use exists; it only bounds the search.
@@ -13,6 +19,11 @@ const SEARCH_ROUNDS = 24;
 // Percent left unused that still counts as nothing lost: rounding and the quarter-hour steps.
 const NEGLIGIBLE = 1;
 const EPSILON = 1e-6;
+
+const barNow = (account, at) => {
+  const own = account.bar(account.resets - at);
+  return account.resetBy > at ? Math.max(own, RESET_BAR) : own;
+};
 
 /** When the account loses something: at its reset's deadline while it still has one, or its week's end. */
 const lossAt = (state) => Math.min(state.resetBy ?? Infinity, state.resets);
@@ -27,10 +38,9 @@ function play(accounts, rate, now, until) {
   const stages = [];
   let lost = 0;
 
-  const bar = (state, at) => state.bar(state.resets - at);
   const left = (state, at) => {
     if (at < (state.blockedUntil ?? 0)) return 0;
-    return Math.max(0, Math.min(bar(state, at) - state.used, state.model ? state.model.left : Infinity));
+    return Math.max(0, Math.min(barNow(state, at) - state.used, state.model ? state.model.left : Infinity));
   };
   const takeReset = (state, at) => {
     lost += left(state, at);
@@ -103,7 +113,7 @@ export function fuelPlan(accounts, now) {
   const until = Math.max(...accounts.map((account) => account.resets));
 
   if (play(accounts, EPSILON * 10, now, now + STEP).dryAt !== null) {
-    const opens = (account) => (account.used < account.bar(account.resets - now) ? (account.blockedUntil ?? account.resets) : account.resets);
+    const opens = (account) => (account.used < barNow(account, now) ? (account.blockedUntil ?? account.resets) : account.resets);
     return { ...none, freeAt: Math.min(...accounts.map(opens)) };
   }
   const most = search(0, FASTEST, (rate) => play(accounts, rate, now, until).dryAt === null);

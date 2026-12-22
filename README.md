@@ -283,6 +283,11 @@ $ cc-account offer add all weekly-reset 2026-12-25 15:59
 With the plugin, every session is told when a free reset is worth taking: when its account is full, or
 on its last day. A weekly reset you take is noticed and removed from the list by itself.
 
+While an account has a free weekly reset waiting, its weekly switching limit is lifted to 99%: the reset
+gives the whole week back, so what the limit keeps aside would be lost. Once you take the reset, the
+limit counts again. The 5-hour limit always counts. The automatic switching follows this with cc-pace
+0.8.0 or later.
+
 ### For other programs, over MCP
 
 A program that runs Claude Code can ask cc-account instead of guessing. It starts `cc-account mcp` as a
@@ -294,13 +299,12 @@ stdio MCP server, which ends with it:
 
 | Tool | Answer |
 |---|---|
-| `fuel` | How much more can be used per hour, on which account, and every account's use, resets and offers. A program that says what it is `taking` leaves less for the others. |
-| `take_account` | An account for one turn, with the `CLAUDE_CONFIG_DIR` to run `claude` with, so two programs can work on two accounts at once. Work stays on its account until that is full; a turn can also ask for one account by name. |
+| `fuel` | How much to push now, in dollars of work per hour at API prices: `free` is how much more than now (below zero, slow down), `target` the pace that wastes nothing, `most` the fastest that never runs out, `push` how many times the present pace. Divide by your model's price for tokens. A program that says what it is `taking` leaves less for the others. |
+| `take_account` | Somewhere to run one turn: cc-account chooses the account and answers with the `CLAUDE_CONFIG_DIR` to run `claude` with, so two programs can work on two accounts at once. Work stays on its account until that is full; a turn can also ask for one account by name. |
 | `renew_account` | Keeps it while the turn runs: a lease ends by itself after five minutes. |
-| `give_back_account` | Ends it, with what the turn cost. From these costs `fuel` learns to answer in dollars at API prices too. |
+| `give_back_account` | Ends it, with what the turn cost. From these costs `fuel` learns what your plan is worth in dollars; until then it answers from the plan's size, with `estimated: true`. |
 
-The accounts handed out are the ones with a lane, and no answer ever holds a token. Rates are in percent
-of one account's week per hour. A client subscribed to the resource `cc-account://fuel` is told when the
+The accounts handed out are the ones with a lane, and no answer ever holds a token. A client subscribed to the resource `cc-account://fuel` is told when the
 answer changes enough to act on.
 
 When work moves to another account, its conversation is copied there, and `allowAccountSwitch` says to

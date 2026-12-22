@@ -9,7 +9,7 @@ import { accessToken, readCredentials, usesKeychain } from './credentials.js';
 import { readJsonOr, writeJsonAtomic } from './jsonFile.js';
 import { assertLaneServes, laneBlob, laneStatus, renewAhead } from './lanes.js';
 import { takeLock } from './lock.js';
-import { dropOffer } from './offers.js';
+import { dropOffer, publishResets } from './offers.js';
 
 /**
  * How full each account is, asked of Anthropic itself, so it holds every use of the account: headless
@@ -163,6 +163,8 @@ export async function refreshUsage(paths, now = unixNow()) {
     for (const [name, record] of asked) {
       if (weekGivenBack(before[name], record)) dropOffer(paths, name, 'weekly-reset');
     }
+    // A reset whose deadline passed is taken out for cc-pace too.
+    publishResets(paths, now);
     return records;
   } finally {
     fs.rmSync(lock, { force: true });

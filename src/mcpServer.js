@@ -1,9 +1,7 @@
-import os from 'node:os';
-
 import { fuelReport } from './fuelReport.js';
 import { readJson } from './jsonFile.js';
 import { parseLine, readLines } from './jsonLines.js';
-import { dollarsPerPercent, endLease, noteTake, readLeases, renewLease, takeLease } from './leases.js';
+import { dollarsPerPercent, endLease, estimatedDollars, noteTake, readLeases, renewLease, takeLease } from './leases.js';
 import { readUsage, refreshUsage } from './usage.js';
 
 /**
@@ -15,8 +13,8 @@ const { version } = readJson(new URL('../package.json', import.meta.url));
 const PROTOCOLS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const FUEL_URI = 'cc-account://fuel';
 const LOOK_EVERY_MS = 60 * 1000;
-// How far the free pace moves, in percent per hour, before subscribers hear of it.
-const WORTH_TELLING = 0.3;
+// How far `free` moves, as a part of `target`, before subscribers hear of it.
+const WORTH_TELLING = 0.1;
 
 const text = (description) => ({ type: 'string', minLength: 1, maxLength: 200, description });
 const number = (description, limits = {}) => ({ type: 'number', description, ...limits });
@@ -31,23 +29,37 @@ const TOOLS = [
   {
     name: 'fuel',
     description:
-      'How much to use now and on which account, so that nothing is lost before the weekly limits and free resets end. ' +
-      'free: how much more per hour can be used; below zero, slow down. rate: the pace that loses nothing. most: the ' +
-      'fastest pace that never runs dry. All in percent of one account\'s week per hour; `dollars` holds the same in ' +
-      'dollars of work at API prices once enough turns were reported, else null. stages: which account when. Times are unix seconds.',
+      'How much to push now, for all programs together. Amounts are dollars of work per hour at API prices: divide by ' +
+      'the price of your model for tokens. free: how much more than now; below zero, slow down. target: the pace that ' +
+      'wastes nothing. most: the fastest pace that never runs out. using: the pace of the last hour. push: target ' +
+      'divided by using, so 1.5 means half as much again. free, using and push are null while the last hour is not ' +
+      'measured. freeAt: with nothing to use now, the unix second when there is again. estimated: true until the ' +
+      'dollars are learned from the costs reported with give_back_account.',
     inputSchema: object({
       model: text('Plan for this model where it has a limit of its own, such as Fable.'),
       program: text('Your program\'s name. Needed with `taking`.'),
-      taking: number('The pace you work at now, in percent per hour. Other programs then see that much less free for ten minutes.', { minimum: 0 }),
-      share: number('The part of the free pace this machine may use, when several machines share the accounts. 1 when left out.', { minimum: 0, maximum: 1 }),
+      taking: number('The pace you work at now, in dollars per hour. Other programs then see that much less free for ten minutes.', { minimum: 0 }),
+      share: number('The part of `free` this machine may use, when several machines share it. 1 when left out.', { minimum: 0, maximum: 1 }),
     }),
-    outputSchema: object({ version: { type: 'string' }, rate: { type: 'number' }, most: { type: 'number' }, free: { type: ['number', 'null'] } }, ['version', 'rate', 'most', 'free']),
+    outputSchema: object(
+      {
+        version: { type: 'string' },
+        free: { type: ['number', 'null'] },
+        target: { type: 'number' },
+        most: { type: 'number' },
+        using: { type: ['number', 'null'] },
+        push: { type: ['number', 'null'] },
+        freeAt: { type: ['number', 'null'] },
+        estimated: { type: 'boolean' },
+      },
+      ['version', 'free', 'target', 'most', 'using', 'push', 'freeAt', 'estimated'],
+    ),
     annotations: { readOnlyHint: true },
   },
   {
     name: 'take_account',
     description:
-      'An account for one turn. Run claude with CLAUDE_CONFIG_DIR set to `configDir`, for that process alone. The account ' +
+      'Somewhere to run one turn: cc-account chooses the account. Run claude with CLAUDE_CONFIG_DIR set to `configDir`, for that process alone. The account ' +
       'does not change during the turn; ask again for the next one. The lease ends at `endsAt` unless renewed. Refused: ' +
       'not-saved, full, no-lane, lane-shut, login-ended, nothing-free (see freeAt).',
     inputSchema: object({
@@ -86,29 +98,27 @@ function problemWith(schema, args) {
   return null;
 }
 
-/** The fuel report for another program: what others take left out, in dollars too once known. */
+/** How much another program can push, in dollars per hour. Accounts stay out of it: choosing one is ours. */
 async function fuelAnswer(paths, { model = null, program = null, taking, share = 1 } = {}) {
-  if (taking !== undefined) {
-    if (!program) throw new Error("'taking' needs 'program'.");
-    await noteTake(paths, program, taking);
-  }
+  if (taking !== undefined && !program) throw new Error("'taking' needs 'program'.");
   await refreshUsage(paths);
+  const learned = dollarsPerPercent(readLeases(paths).costs, readUsage(paths));
+  const price = learned ?? estimatedDollars(paths);
+  if (taking !== undefined) await noteTake(paths, program, taking / price);
   const report = fuelReport(paths, { model });
-  const { leases, takes, costs } = readLeases(paths);
-  const sum = (entries) => entries.reduce((total, [, take]) => total + take.perHour, 0);
-  const declared = Object.entries(takes);
+  const declared = Object.values(readLeases(paths).takes);
+  const taken = declared.reduce((total, take) => total + take.perHour, 0);
   // The last hour's use already holds what programs were taking; a pace just declared may not be in it yet.
-  const using = report.using === null && declared.length === 0 ? null : Math.max(report.using ?? 0, sum(declared));
-  const free = using === null ? null : (report.rate - using) * share;
-  const price = dollarsPerPercent(costs, readUsage(paths));
+  const using = report.using === null && declared.length === 0 ? null : Math.max(report.using ?? 0, taken);
   return {
     version,
-    pc: os.hostname(),
-    ...report,
-    using,
-    free,
-    dollars: price && { perPercent: price, rate: report.rate * price, most: report.most * price, free: free === null ? null : free * price },
-    accounts: report.accounts.map((account) => ({ ...account, leases: leases.filter((lease) => lease.account === account.name).length })),
+    free: using === null ? null : (report.rate - using) * price * share,
+    target: report.rate * price,
+    most: report.most * price,
+    using: using === null ? null : using * price,
+    push: using > 0 ? report.rate / using : null,
+    freeAt: report.freeAt,
+    estimated: learned === null,
   };
 }
 
@@ -124,10 +134,9 @@ const HANDLERS = {
 
 /** Whether a program would act differently on `next` than on `last`. */
 const worthTelling = (last, next) =>
-  last.account !== next.account ||
+  (last.freeAt === null) !== (next.freeAt === null) ||
   (last.free === null) !== (next.free === null) ||
-  Math.abs((last.free ?? 0) - (next.free ?? 0)) >= WORTH_TELLING ||
-  next.accounts.some(({ name, refused }) => last.accounts.find((account) => account.name === name)?.refused !== refused);
+  Math.abs((last.free ?? last.target) - (next.free ?? next.target)) >= WORTH_TELLING * Math.max(last.target, next.target, 1);
 
 /** Serve one client until its input ends. */
 export function runMcpServer(paths, { input, output, lookEveryMs = LOOK_EVERY_MS }) {

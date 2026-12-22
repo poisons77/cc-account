@@ -4,6 +4,21 @@ Every release since 0.4.0 is also on [GitHub Releases](https://github.com/poison
 and every release on npm as [`cc-account`](https://www.npmjs.com/package/cc-account). The plugin
 carries the same version: `/plugin update cc-account` to get it.
 
+## Unreleased
+
+**Changed**
+
+- An account with a free weekly reset waiting is used up to 99%, past its own weekly limit: the reset
+  gives the week back, so what the limit kept aside was lost. The automatic switching does the same
+  with cc-pace 0.8.0.
+- Over MCP, `fuel` answers only how much to push, in dollars of work per hour at API prices, from the
+  first reading on. Accounts and the days ahead are left out: choosing the account is cc-account's part.
+
+**Fixed**
+
+- Sessions are no longer told to take a free reset when the account's week starts again by itself
+  within a day, which would waste it.
+
 ## 0.11.1 - 2026-12-22
 
 **Fixed**

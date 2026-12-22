@@ -10,6 +10,7 @@ import { afterEach, beforeEach, test } from 'node:test';
 import { alerts } from '../src/alerts.js';
 import { fuelReport } from '../src/fuelReport.js';
 import { addOffer, dropOffer, listOffers } from '../src/offers.js';
+import { readRotationState } from '../src/rotationState.js';
 import { updateRotationState } from '../src/rotationState.js';
 import { barOf, inRotation } from '../src/settings.js';
 import { parseUsage, readUsage, refreshUsage } from '../src/usage.js';
@@ -170,6 +171,37 @@ test("an account's own bar wins, and a shared late bar still applies near the re
   assert.equal(barOf(undefined, 'b', 'seven_day')(50), 100);
   assert.equal(inRotation(rotation, 'c'), false);
   assert.equal(inRotation({ ...rotation, enabled: false }, 'c'), true);
+});
+
+test('cc-pace is told which account has a free weekly reset, and when it is gone', needsFileBackend, async () => {
+  addOffer(paths, 'work', '2x', '2099-12-25', '15:59');
+  assert.equal(readRotationState(paths).resets, undefined);
+  const { until } = addOffer(paths, 'work', 'weekly-reset', '2099-12-25', '15:59');
+  assert.deepEqual(readRotationState(paths).resets, { work: until });
+
+  await refreshUsage(paths, until + 1);
+  assert.deepEqual(readRotationState(paths).resets, {}, 'its deadline passed');
+  dropOffer(paths, 'work', 'weekly-reset', now);
+  assert.deepEqual(readRotationState(paths).resets, {});
+});
+
+test('a free reset does not lift the 5-hour limit, and is not announced when the week restarts within a day', needsFileBackend, async () => {
+  addOffer(paths, 'work', 'weekly-reset', '2099-12-25', '15:59');
+  answer = { status: 200, body: body(100) };
+  await refreshUsage(paths, now);
+  const usage = readJson(paths.usage);
+  usage.accounts.work.windows.seven_day.resets = now + 3600;
+  fs.writeFileSync(paths.usage, JSON.stringify(usage));
+  assert.deepEqual(alerts(paths, now * 1000).offers, []);
+
+  usage.accounts.work.windows = { seven_day: { used: 95, resets: now + 3 * DAY }, five_hour: { used: 10, resets: now + 3600 } };
+  fs.writeFileSync(paths.usage, JSON.stringify(usage));
+  fs.mkdirSync(path.dirname(paths.paceConfig), { recursive: true });
+  fs.writeFileSync(paths.paceConfig, JSON.stringify({ rotation: { accounts: ['work', 'home'], buckets: { seven_day: 85, five_hour: 80 } } }));
+  assert.equal(fuelReport(paths, { now }).accounts[0].full, false, 'past its weekly bar, still usable');
+  usage.accounts.work.windows.five_hour.used = 81;
+  fs.writeFileSync(paths.usage, JSON.stringify(usage));
+  assert.equal(fuelReport(paths, { now }).accounts[0].full, true);
 });
 
 test('a free reset is announced when the account is full or on its last day, not before', needsFileBackend, async () => {

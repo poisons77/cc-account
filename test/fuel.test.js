@@ -26,12 +26,21 @@ test('the account whose week ends first goes first', () => {
 
 test('a free reset sends work first where it gains most, and is taken before its deadline', () => {
   const resetBy = NOW + 2 * DAY;
-  const plan = fuelPlan([account('full', 86, 4 * DAY, { resetBy, bar: () => 85 }), account('empty', 6, 5 * DAY, { resetBy })], NOW);
+  const plan = fuelPlan([account('full', 86, 5 * DAY, { resetBy, bar: () => 85 }), account('empty', 6, 4 * DAY, { resetBy }), account('none', 6, 3 * DAY)], NOW);
   assert.equal(uses(plan)[0], 'empty');
   assert.equal(plan.stages[0].reason, 'free-reset');
   const resets = plan.stages.filter((stage) => stage.kind === 'reset');
   assert.deepEqual(resets.map((stage) => stage.account).sort(), ['empty', 'full']);
   for (const stage of resets) assert.ok(stage.from < resetBy);
+});
+
+test('an account with a free reset is used past its bar, and only up to it once the reset is taken', () => {
+  const resetBy = NOW + 2 * DAY;
+  const withReset = fuelPlan([account('work', 90, 4 * DAY, { resetBy, bar: () => 90 })], NOW);
+  assert.equal(withReset.stages[0].kind, 'use');
+  // 9 up to the last percent, then a new week up to 90.
+  near(withReset.most, (9 + 90) / 96, 0.03);
+  assert.equal(fuelPlan([account('work', 90, 4 * DAY, { bar: () => 90 })], NOW).most, 0);
 });
 
 test('a free reset with a far deadline does not jump ahead of a week about to end', () => {

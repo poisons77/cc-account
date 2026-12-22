@@ -22,6 +22,8 @@ function dueOffers(paths, now) {
       const model = models.find((entry) => `${entry.name.toLowerCase()}-reset` === kind);
       const used = kind === WEEKLY_RESET ? week.used : (model?.used ?? 0);
       const full = kind === WEEKLY_RESET ? weekFull : used >= 100;
+      // The week starts again by itself within a day, and the reset outlives it: taking it now wastes it.
+      if (week.resets < until && week.resets - now <= DAY_SECS) return [];
       return used > 0 && (full || until - now <= DAY_SECS) ? [{ account: name, kind, until, full }] : [];
     }),
   );
@@ -38,7 +40,8 @@ function dueOffers(paths, now) {
  * - `forecast`: cc-pace's forecast for all accounts together, passed on as published, or null.
  * - `question`: what cc-pace's rotation stopped to ask (see `paceQuestion`), or null.
  * - `offers`: each free reset to take now: in its last day, or with the account's week `full`. One
- *   that would give nothing back, its week or its model's limit still unused, is left out.
+ *   that would give nothing back, its week or its model's limit still unused, is left out, and so
+ *   is one whose week starts again by itself within a day.
  * - `notices`: whether sessions are told about `hold` at all.
  */
 export function alerts(paths, now = Date.now()) {

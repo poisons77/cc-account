@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-import { listAccounts } from './accounts.js';
+import { accountDir, listAccounts } from './accounts.js';
 import { fuelReport } from './fuelReport.js';
 import { readJsonOr, writeJsonAtomic } from './jsonFile.js';
 import { assertLaneServes, laneDir, laneStatus } from './lanes.js';
@@ -159,6 +159,18 @@ export const noteTake = (paths, program, perHour, now = unixNow()) =>
   editLeases(paths, now, (state) => {
     state.takes[program] = { perHour, until: now + TAKE_SECS };
   });
+
+// One percent of a 20x plan's week, measured over a week of coding work.
+const DOLLARS_AT_20X = 14;
+
+/** The same before anything was learned: by the plan's size, the smallest one when it is not known. */
+export function estimatedDollars(paths) {
+  const sizes = listAccounts(paths).map(({ name }) => {
+    const tier = readJsonOr(path.join(accountDir(paths, name), 'oauthAccount.json'), {})?.organizationRateLimitTier;
+    return Number(/_(\d+)x$/.exec(tier ?? '')?.[1] ?? 1);
+  });
+  return (DOLLARS_AT_20X * Math.min(...sizes, 20)) / 20;
+}
 
 /**
  * What one percent of an account's week is worth in dollars at API prices, learned from the turns
