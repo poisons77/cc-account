@@ -9,6 +9,7 @@ import { readRotationState, updateRotationState } from './rotationState.js';
  */
 export const WEEKLY_RESET = 'weekly-reset';
 const KIND = /^(?:[a-z0-9.]+-reset|\d+(?:\.\d+)?x)$/;
+const BOOST = /^\d+(?:\.\d+)?x$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const TIME = /^\d{2}:\d{2}$/;
 
@@ -22,6 +23,9 @@ const readAll = (paths) => {
 /** The offers still running, the one that ends first on top. */
 export const listOffers = (paths, now = unixNow()) =>
   readAll(paths).filter((offer) => offer.until > now).sort((a, b) => a.until - b.until);
+
+/** Until when the last of an account's boosts runs, or null. */
+export const boostEnd = (offers) => offers.filter(({ kind }) => BOOST.test(kind)).reduce((end, { until }) => Math.max(end, until), 0) || null;
 
 /**
  * Tell cc-pace which accounts have a free weekly reset, and until when: it uses such an account past

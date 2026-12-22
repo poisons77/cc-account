@@ -261,15 +261,21 @@ $ cc-account fuel
 Use work now, at 2.8% of its week per hour. Up to 3.9% lasts until Sun 27 Dec 23:00.
 The last hour used 1.1%: 1.7% an hour more is free.
 
+The pace that wastes nothing:
+  until Sun 27 Dec 23:00  2.8% an hour
+  until Sun 3 Jan 23:00  1.2% an hour
+
   Tue 22 Dec 12:08  use work: its free reset ends first
-  Thu 24 Dec 15:53  use the free weekly reset of work
-  Thu 24 Dec 15:53  use personal: its week ends first
+  Wed 23 Dec 21:23  use the free weekly reset of work
+  Wed 23 Dec 21:23  use personal: its week ends first
+  Sun 27 Dec 07:00  personal starts a new week
 
 * work      weekly 6%, resets Sun 27 Dec 23:00; Fable 0%; weekly-reset until Thu 24 Dec 16:00
   personal  weekly 86%, resets Sun 27 Dec 07:00; Fable 0%
 ```
 
 The first pace is the slowest one that loses nothing, the second the fastest one that never runs dry.
+The paces after it cover the weeks still to start, two weeks ahead at most.
 The reading comes from Anthropic, so it holds every use of the account: headless runs, other machines
 and claude.ai included, with or without cc-pace. An account other than the live one is read through
 its lane: `cc-account lane <name>`. The switching limits of `config` are respected.
@@ -279,6 +285,8 @@ Free resets and boosts show only on claude.ai, under Settings > Usage, so note t
 ```console
 $ cc-account offer add all weekly-reset 2026-12-25 15:59
 ```
+
+A boost such as `2x` counts too: a week it mostly covers is used up before the boost ends.
 
 With the plugin, every session is told when a free reset is worth taking: when its account is full, or
 on its last day. A weekly reset you take is noticed and removed from the list by itself.

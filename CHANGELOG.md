@@ -4,6 +4,16 @@ Every release since 0.4.0 is also on [GitHub Releases](https://github.com/poison
 and every release on npm as [`cc-account`](https://www.npmjs.com/package/cc-account). The plugin
 carries the same version: `/plugin update cc-account` to get it.
 
+## Unreleased
+
+**Changed**
+
+- `fuel` looks two weeks ahead: it shows the pace that wastes nothing until each week, free reset or
+  boost ends, and when an account starts a new week.
+- A boost noted with `offer`, such as `2x`, counts in the plan: a week it mostly covers is used up before
+  the boost ends.
+- `fuel` plans a free reset for the moment its account is used up, not for the last minutes before its deadline.
+
 ## 0.13.0 - 2026-12-22
 
 **Added**

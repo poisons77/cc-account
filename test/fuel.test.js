@@ -79,8 +79,42 @@ test('a model with a limit of its own is planned within that limit', () => {
   near(plan.rate, 0.25, 0.02);
 });
 
+test('the plan looks past today\'s weeks, and a week to come does not raise the pace before it', () => {
+  const plan = fuelPlan([account('work', 50, 50 * HOUR)], NOW);
+  assert.equal(plan.paces.length, 2);
+  assert.deepEqual([plan.paces[0].from, plan.paces[0].until], [NOW, NOW + 50 * HOUR]);
+  near(plan.paces[1].rate, 100 / 168, 0.01);
+  assert.equal(plan.paces[1].until, NOW + 50 * HOUR + 7 * DAY);
+});
+
+test('a used-up account takes its free reset at once, not at the deadline', () => {
+  const plan = fuelPlan([account('work', 89, 5 * DAY, { resetBy: NOW + 3 * DAY }), account('home', 0, 5 * DAY, { resetBy: NOW + 3 * DAY })], NOW);
+  const reset = plan.stages.find((stage) => stage.kind === 'reset');
+  assert.equal(reset.account, 'work');
+  assert.ok(reset.from < NOW + DAY);
+});
+
+test('every percent of the coming weeks fits in the paces', () => {
+  const resetBy = NOW + 3 * DAY;
+  const plan = fuelPlan([account('a', 17, 5 * DAY, { resetBy }), account('b', 86, 4 * DAY, { resetBy }), account('c', 100, 2 * HOUR, { resetBy })], NOW);
+  const total = plan.paces.reduce((sum, { from, until, rate }) => sum + (rate * (until - from)) / HOUR, 0);
+  // Before the resets 83 + 14 + 100, after them 3 x 100, and the next whole weeks of a and b.
+  near(total, 83 + 14 + 100 + 300 + 200, 1);
+  assert.ok(plan.stages.some((stage) => stage.kind === 'week' && stage.account === 'c' && stage.from === NOW + 2 * HOUR));
+});
+
+test('a week a boost mostly covers is used up before the boost ends, one begun late is not rushed', () => {
+  const boostUntil = NOW + 40 * HOUR;
+  near(fuelPlan([account('work', 20, 60 * HOUR, { boostUntil })], NOW).rate, 80 / 60, 0.05);
+  const covered = fuelPlan([account('work', 40, 60 * HOUR, { boostUntil }), account('home', 0, 6 * DAY)], NOW);
+  near(covered.rate, 1.5, 0.05);
+  assert.equal(covered.stages[0].reason, 'boost-ends-first');
+  const late = fuelPlan([account('work', 0, 6 * DAY, { boostUntil })], NOW);
+  near(late.rate, 100 / 144, 0.02);
+});
+
 test('no account gives no plan', () => {
-  assert.deepEqual(fuelPlan([], NOW), { rate: 0, most: 0, stages: [], until: null, freeAt: null });
+  assert.deepEqual(fuelPlan([], NOW), { rate: 0, most: 0, paces: [], stages: [], until: null, freeAt: null });
 });
 
 test('the pace adds up what every account used in the last hour, across a reset too', () => {

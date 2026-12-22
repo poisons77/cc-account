@@ -1,6 +1,6 @@
 import { accountsWithExpiry } from './accounts.js';
 import { fuelPlan, pace, RESET_BAR } from './fuel.js';
-import { listOffers, WEEKLY_RESET } from './offers.js';
+import { boostEnd, listOffers, WEEKLY_RESET } from './offers.js';
 import { readPaceConfig } from './paceRotation.js';
 import { readRotationState } from './rotationState.js';
 import { barOf, inRotation } from './settings.js';
@@ -76,6 +76,7 @@ export function fuelReport(paths, { model = null, now = Math.floor(Date.now() / 
         resets: week.resets,
         bar: barOf(rotation, name, 'seven_day'),
         resetBy: own.find((offer) => offer.kind === WEEKLY_RESET)?.until ?? null,
+        boostUntil: boostEnd(own),
         blockedUntil: atBar(rotation, name, 'five_hour', fiveHour, now) ? fiveHour.resets : null,
         model: limited ? { left: ((100 - limited.used) * limited.share) / 100, share: limited.share } : null,
       };

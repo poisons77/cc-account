@@ -209,7 +209,12 @@ const REFUSALS = {
   'login-ended': 'login ended',
   'not-read': 'not read yet',
 };
-const STAGE_REASONS = { 'free-reset': 'its free reset ends first', 'week-ends-first': 'its week ends first' };
+const STAGE_REASONS = { 'free-reset': 'its free reset ends first', 'week-ends-first': 'its week ends first', 'boost-ends-first': 'its boost ends first' };
+const STAGE_TEXT = {
+  use: ({ account, reason }) => `use ${account}: ${STAGE_REASONS[reason]}`,
+  reset: ({ account }) => `use the free weekly reset of ${account}`,
+  week: ({ account }) => `${account} starts a new week`,
+};
 const perHour = (rate) => `${rate.toFixed(1)}%`;
 
 const offerLabel = ({ kind, until }) => `${kind} until ${when(until)}`;
@@ -240,14 +245,10 @@ function fuelText(report, now = Math.floor(Date.now() / 1000)) {
         ? 'The last hour is not measured yet: ask again in an hour.'
         : `The last hour used ${perHour(report.using)}: ${Math.abs(report.free) < 0.1 ? 'keep this pace.' : report.free > 0 ? `${perHour(report.free)} an hour more is free.` : `slow down by ${perHour(-report.free)} an hour.`}`,
     );
-    lines.push('');
-    for (const stage of report.stages) {
-      lines.push(
-        stage.kind === 'reset'
-          ? `  ${when(stage.from)}  use the free weekly reset of ${stage.account}`
-          : `  ${when(stage.from)}  use ${stage.account}: ${STAGE_REASONS[stage.reason]}`,
-      );
+    if (report.paces.length > 1) {
+      lines.push('', 'The pace that wastes nothing:', ...report.paces.map((pace) => `  until ${when(pace.until)}  ${perHour(pace.rate)} an hour`));
     }
+    lines.push('', ...report.stages.map((stage) => `  ${when(stage.from)}  ${STAGE_TEXT[stage.kind](stage)}`));
   }
   const width = Math.max(...report.accounts.map((account) => account.name.length));
   return [...lines, '', ...report.accounts.map((account) => fuelAccountLine(account, width, now))].join('\n');
