@@ -1,6 +1,6 @@
 {
   "name": "cc-account",
-  "version": "0.16.0",
+  "version": "0.17.0",
   "description": "Keep separate Claude Code accounts, such as work and personal, and switch between them in one command, or automatically: no browser login per switch, renewals before a login expires, a status line. Zero dependencies.",
   "keywords": [
     "claude-code",
