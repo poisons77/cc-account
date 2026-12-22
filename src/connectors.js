@@ -35,9 +35,9 @@ const slugOf = (label) => label.toLowerCase().replace(/[^a-z0-9]+/g, '-').replac
 export const serverName = (slug, name) => `${slug}-${name.replace(/[^A-Za-z0-9_-]/g, '_')}`;
 
 /**
- * Read a connection the way a session names it, `gmail-cinzia`, back into its connector and account:
+ * Read a connection the way a session names it, `gmail-work`, back into its connector and account:
  * the account is the saved one whose name ends it, the longest when two would, so connectors with a
- * dash of their own (`google-drive-cinzia`) read whole.
+ * dash of their own (`google-drive-work`) read whole.
  */
 export function parseConnection(paths, spec) {
   const names = listAccounts(paths)

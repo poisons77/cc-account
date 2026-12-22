@@ -13,6 +13,8 @@ export function takeLock(file, staleMs) {
       fs.closeSync(fs.openSync(file, 'wx', 0o600));
       return true;
     } catch (error) {
+      // Windows answers EPERM, not EEXIST, for a file its holder is deleting at this moment.
+      if (process.platform === 'win32' && error.code === 'EPERM') return false;
       if (error.code !== 'EEXIST') throw error;
     }
     const aside = `${file}.${process.pid}-${Date.now()}`;

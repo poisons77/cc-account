@@ -21,7 +21,8 @@ Then point Claude Code's status line at it, in `~/.claude/settings.json`:
 { "statusLine": { "type": "command", "command": "cc-pace", "refreshInterval": 60 } }
 ```
 
-`cc-pace --setup` prints that snippet. cc-account is installed globally too
+`cc-pace --setup` prints that snippet. `cc-account statusline` is the same line without a second install:
+use it as the command instead, on the same config. cc-account is installed globally too
 (`npm install -g cc-account`): the rotation config names `cc-account` as a command, which has to be
 on `PATH`.
 

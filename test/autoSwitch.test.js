@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 
@@ -101,6 +102,15 @@ test('switches made at the same moment never file one account under another', op
     assert.equal(blob.email, `${name}@example.com`);
   }
   assert.equal(fs.existsSync(paths.switching), false);
+});
+
+test('a lock released at the same moment another process asks for it is never an error', async () => {
+  const lock = path.join(os.tmpdir(), `cc-account-lock-${process.pid}`);
+  const code = `const { takeLock } = await import('${new URL('../src/lock.js', import.meta.url)}'); const fs = await import('node:fs');
+    for (const end = Date.now() + 1500; Date.now() < end; ) if (takeLock(${JSON.stringify(lock)}, 30000)) fs.rmSync(${JSON.stringify(lock)}, { force: true });`;
+  const run = () => new Promise((resolve) => spawn(process.execPath, ['--input-type=module', '-e', code], { stdio: 'ignore' }).on('close', resolve));
+  assert.deepEqual(await Promise.all([run(), run(), run()]), [0, 0, 0]);
+  fs.rmSync(lock, { force: true });
 });
 
 test('an account that is full, outside the rotation or with a login about to end is never the target', options, () => {

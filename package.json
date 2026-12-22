@@ -31,7 +31,8 @@
     "LICENSE"
   ],
   "scripts": {
-    "test": "node --test \"test/**/*.test.js\""
+    "test": "node --test \"test/**/*.test.js\"",
+    "bench": "node test/statusline/bench.js"
   },
   "engines": {
     "node": ">=22"

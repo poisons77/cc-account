@@ -6,6 +6,16 @@ carries the same version: `/plugin update cc-account` to get it.
 
 ## Unreleased
 
+**Added**
+
+- `cc-account statusline`: Claude Code's status line, with usage, burn pace, how long the accounts last, the
+  conversation's size and git. It is cc-pace's line, on the same settings file, so one install does both.
+  `cc-account statusline --setup` prints the setting to paste.
+
+**Fixed**
+
+- On Windows, a switch asked for at the instant another one ended could stop with an error instead of waiting.
+
 **Changed**
 
 - `fuel` looks two weeks ahead: it shows the pace that wastes nothing until each week, free reset or

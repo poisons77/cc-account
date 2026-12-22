@@ -358,6 +358,20 @@ resume it with `claude -p --resume <id> --allow-account-switch`.
 never lands under another account's name. `add` refuses a name that is already taken, and an
 account that is already saved, which `renew` signs in again instead.
 
+## Status line
+
+`cc-account statusline` draws Claude Code's status line: how much of each window is used, the burn pace,
+how long the accounts together last, the size of the conversation, and git. It needs the npm install.
+`cc-account statusline --setup` prints the setting for `~/.claude/settings.json`:
+
+```json
+{ "statusLine": { "type": "command", "command": "cc-account statusline", "refreshInterval": 60 } }
+```
+
+It is cc-pace's status line and reads the same `~/.config/cc-pace/config.json`, so set one of the two, not
+both. `cc-account statusline --help` explains each part. Without a status line, `fuel`, the alerts and
+automatic switching work all the same.
+
 ## With cc-pace
 
 cc-account and [cc-pace](https://github.com/poisons77/cc-pace) are two separate tools, each
