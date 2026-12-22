@@ -1,7 +1,7 @@
 import { spawn } from 'node:child_process';
-import { StringDecoder } from 'node:string_decoder';
 
 import { readJsonOr, writeJsonAtomic } from './jsonFile.js';
+import { parseLine as parse, readLines } from './jsonLines.js';
 
 const FALLBACK_INIT_PARAMS = {
   protocolVersion: '2025-06-18',
@@ -25,38 +25,6 @@ export function chromeServer(env) {
       // The npm install is a claude.cmd shim, which only a shell can run. The args are literals.
       shell: process.platform === 'win32',
     });
-}
-
-/** Calls `onLine` for every newline-terminated line of `stream`, tolerating `\r\n` and split chunks. */
-function readLines(stream, onLine, onEnd = () => {}) {
-  const decoder = new StringDecoder('utf8');
-  let buffer = '';
-  const feed = (text) => {
-    buffer += text;
-    let at;
-    while ((at = buffer.indexOf('\n')) !== -1) {
-      const line = buffer.slice(0, at).replace(/\r$/, '');
-      buffer = buffer.slice(at + 1);
-      if (line !== '') onLine(line);
-    }
-  };
-  stream.on('data', (chunk) => feed(typeof chunk === 'string' ? chunk : decoder.write(chunk)));
-  stream.on('end', () => {
-    feed(decoder.end());
-    const rest = buffer.replace(/\r$/, '');
-    buffer = '';
-    if (rest !== '') onLine(rest);
-    onEnd();
-  });
-}
-
-function parse(line) {
-  try {
-    const value = JSON.parse(line);
-    return value !== null && typeof value === 'object' ? value : null;
-  } catch {
-    return null;
-  }
 }
 
 const isResponse = (msg) => msg !== null && 'id' in msg && !('method' in msg);

@@ -4,6 +4,7 @@ import readline from 'node:readline/promises';
 
 import { alerts } from '../src/alerts.js';
 import { fuelReport } from '../src/fuelReport.js';
+import { runMcpServer } from '../src/mcpServer.js';
 import { addOffer, dropOffer, listOffers, WEEKLY_RESET } from '../src/offers.js';
 import { paceOutlook, paceQuestion, paceReadings } from '../src/paceRotation.js';
 import { resolvePaths } from '../src/paths.js';
@@ -75,6 +76,8 @@ const HELP = `cc-account - switch the active Claude Code account.
                   Note one, with the moment it ends in your time.
   offer remove <name|all> <kind>
                   Take one out. A weekly reset you use is noticed and taken out by itself.
+  mcp             Answer other programs over MCP on stdin and stdout: how much to use, which
+                  account to work on, and what they used. Started by the program that asks.
   renew <name>    Sign an account in again through the browser, which resets its expiry.
   browser <name> [command...]
                   The browser renew opens for that account, such as a Chrome profile.
@@ -584,6 +587,12 @@ try {
     if (listAccounts(paths).length === 0) die('No accounts saved. Run: cc-account save <name>');
     console.log(fuelText(fuelReport(paths, { model: name })));
     break;
+  }
+
+  case 'mcp': {
+    // A stdio MCP server: nothing else may print here. Ends with the program that started it.
+    await runMcpServer(paths, { input: process.stdin, output: process.stdout });
+    process.exit(0);
   }
 
   case 'offer': {

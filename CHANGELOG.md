@@ -4,7 +4,7 @@ Every release since 0.4.0 is also on [GitHub Releases](https://github.com/poison
 and every release on npm as [`cc-account`](https://www.npmjs.com/package/cc-account). The plugin
 carries the same version: `/plugin update cc-account` to get it.
 
-## Unreleased
+## 0.11.0 - 2026-12-22
 
 **Added**
 
@@ -14,6 +14,9 @@ carries the same version: `/plugin update cc-account` to get it.
   needs no cc-pace. Accounts other than the live one are read through their lane.
 - `offer` notes the free resets and boosts only claude.ai shows, with the moment they end. With the
   plugin, sessions are told when a reset is worth taking; one you take is removed by itself.
+- `mcp` lets other programs ask over MCP: how much more to use and where (`fuel`), an account of their
+  own for each turn (`take_account`, `renew_account`, `give_back_account`), so several accounts work at
+  once without switching the whole machine. A conversation follows its work to another account.
 
 **Changed**
 

@@ -283,6 +283,29 @@ $ cc-account offer add all weekly-reset 2026-12-25 15:59
 With the plugin, every session is told when a free reset is worth taking: when its account is full, or
 on its last day. A weekly reset you take is noticed and removed from the list by itself.
 
+### For other programs, over MCP
+
+A program that runs Claude Code can ask cc-account instead of guessing. It starts `cc-account mcp` as a
+stdio MCP server, which ends with it:
+
+```json
+{ "command": "cc-account", "args": ["mcp"] }
+```
+
+| Tool | Answer |
+|---|---|
+| `fuel` | How much more can be used per hour, on which account, and every account's use, resets and offers. A program that says what it is `taking` leaves less for the others. |
+| `take_account` | An account for one turn, with the `CLAUDE_CONFIG_DIR` to run `claude` with, so two programs can work on two accounts at once. Work stays on its account until that is full; a turn can also ask for one account by name. |
+| `renew_account` | Keeps it while the turn runs: a lease ends by itself after five minutes. |
+| `give_back_account` | Ends it, with what the turn cost. From these costs `fuel` learns to answer in dollars at API prices too. |
+
+The accounts handed out are the ones with a lane, and no answer ever holds a token. Rates are in percent
+of one account's week per hour. A client subscribed to the resource `cc-account://fuel` is told when the
+answer changes enough to act on.
+
+When work moves to another account, its conversation is copied there, and `allowAccountSwitch` says to
+resume it with `claude -p --resume <id> --allow-account-switch`.
+
 ## Commands
 
 | Command | Effect |
@@ -297,6 +320,7 @@ on its last day. A weekly reset you take is noticed and removed from the list by
 | `status` | With cc-pace, each account's last saved use, when each window resets, how long ago it was read, and whether rotation would switch into it; `*` marks the active one. |
 | `fuel [model]` | How much to use now and with which account, so nothing is lost before the weeks and the free resets end. With a model that has a limit of its own, such as `fable`, the plan is for that model. |
 | `offer` | List the free resets and boosts noted. `offer add <name\|all> <weekly-reset\|fable-reset\|2x> <yyyy-mm-dd> [hh:mm]` notes one, `offer remove <name\|all> <kind>` takes one out. |
+| `mcp` | Answer other programs over MCP: how much to use, which account to work on, what they used. The program that asks starts it. |
 | `renew <name>` | Sign that account in again through the browser, resetting its expiry. |
 | `browser <name> [command]` | Set the browser `renew` opens for that account; no command shows it, `--reset` returns to a private window. |
 | `lane <name>` | Sign in the lane of that account, a second login that serves its connectors; run again to renew it. |
@@ -414,6 +438,7 @@ Setup, the identity file this publishes, and the limits: [`docs/rotation.md`](do
     connectors.json      cached list of the account's claude.ai connectors
   usage.json             last reading of each account, for `fuel`
   offers.json            free resets and boosts you noted
+  leases.json            which program works on which account, over MCP
 ```
 
 `meta.json` is the index: the active account is the one whose email matches

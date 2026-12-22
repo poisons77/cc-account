@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 /**
  * Take the lock `file`, or false when another process holds it. A lock older than `staleMs` is one a
@@ -28,4 +29,18 @@ export function takeLock(file, staleMs) {
     }
   }
   return false;
+}
+
+/** Run `work` alone among all processes, waiting a moment for whoever holds the lock `file`. */
+export async function withLock(file, work, { staleMs = 10_000, waitMs = 3000 } = {}) {
+  const deadline = Date.now() + waitMs;
+  while (!takeLock(file, staleMs)) {
+    if (Date.now() > deadline) throw new Error('Another program is changing the same file. Try again.');
+    await sleep(25);
+  }
+  try {
+    return await work();
+  } finally {
+    fs.rmSync(file, { force: true });
+  }
 }

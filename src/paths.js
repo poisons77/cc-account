@@ -46,6 +46,8 @@ export function resolvePaths(
     usageTried: path.join(store, '.usage-tried'),
     // Free resets and boosts the person typed in, since only claude.ai shows them.
     offers: path.join(store, 'offers.json'),
+    // Which program works on which account through the MCP, what it takes, and what its turns cost.
+    leases: path.join(store, 'leases.json'),
     paceConfig,
     // cc-pace's rotation engine state, beside its config: the account ranking `rotate` follows.
     paceState: path.join(path.dirname(paceConfig), 'rotation-state.json'),

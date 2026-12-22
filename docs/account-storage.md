@@ -48,6 +48,7 @@ rest lives in `~/.claude`.
   claude-ai-off.json     the claude.ai connectors cc-account turned off, served by a copy
   usage.json             last reading of each account and a week of its percentage, no token in it
   offers.json            free resets and boosts you noted
+  leases.json            which program works on which account over MCP, and what its turns cost
 ```
 
 `meta.json` is the index. The active account is the one whose email matches
@@ -151,6 +152,8 @@ another's data. The lane directory is live credentials too: the same rules as th
 
 ## Limits
 
+- Work given an account over MCP runs in that account's lane, which has its own settings, plugins and
+  memory: those of `~/.claude` do not apply there. The project's own `.claude/` does.
 - `fuel` reads an address Anthropic does not document, so it can stop answering. The last reading is
   then shown with its age.
 - `fuel` cannot see free resets and boosts, which only claude.ai shows. Note them with `offer`.
