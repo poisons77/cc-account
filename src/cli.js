@@ -1,12 +1,13 @@
 import path from 'node:path';
 import readline from 'node:readline/promises';
 
+import { adoptPace } from './adoptPace.js';
 import { alerts } from './alerts.js';
 import { switchIfDue } from './autoSwitch.js';
 import { fuelReport } from './fuelReport.js';
 import { runMcpServer } from './mcpServer.js';
 import { addOffer, dropOffer, listOffers, WEEKLY_RESET } from './offers.js';
-import { paceOutlook, paceQuestion, paceReadings } from './paceRotation.js';
+import { rotationOutlook, rotationQuestion, rotationReadings } from './rotationConfig.js';
 import { resolvePaths } from './paths.js';
 import { readRotationState } from './rotationState.js';
 import { applySetting, describeSettings } from './settings.js';
@@ -61,12 +62,12 @@ const HELP = `cc-account - switch the active Claude Code account.
   save [name]     Snapshot the logged-in account. Name defaults to the email local part.
   remove <name>   Delete a snapshot. The live account cannot be removed.
   use <name>      Switch to a snapshot. Re-snapshots the outgoing account first.
-  rotate          Switch to the account cc-pace ranks best, or without cc-pace,
+  rotate          Switch to the account the rotation ranks best, or without a ranking,
                   the one switched away from longest ago.
   list            Show snapshots and when each login expires; * marks the active one.
-                  With cc-pace, also each account's use and the forecast for all of them.
+                  With the status line, also each account's use and the forecast for all.
   current         Show who is logged in now.
-  status          With cc-pace, each account's last saved use, when it resets, when it was
+  status          With the status line, each account's last use, when it resets, when it was
                   read, and whether rotation would switch into it; * marks the active one.
   fuel [model]    How much to use now and with which account, so that nothing is lost before the
                   weeks and the free resets end; asks Anthropic how full each account is. With a
@@ -104,7 +105,7 @@ const HELP = `cc-account - switch the active Claude Code account.
   is signed in to there, and the claude.ai connectors the copies serve are turned off.
   connectors --auto runs that pass now.
   check           Warn about logins that expire within ${WARNING_DAYS} days. --hook prints SessionStart JSON;
-                  --json prints every alert for the plugin, usage included with cc-pace.
+                  --json prints every alert for the plugin, usage included.
   config          Show the rotation and sign-in settings. --json for the menu.
   config set <key> <value>
                   Change one; the key is shown in brackets beside each setting.
@@ -113,9 +114,10 @@ Options:
   --creds-only    Swap credentials only, leaving oauthAccount untouched.
 
 Running sessions pick up the new account on their next API call. No restart needed.
-add, save and remove keep cc-pace's rotation.accounts list in step, when it has one.`;
+add, save and remove keep the rotation's list of accounts in step, when it has one.`;
 
 const paths = resolvePaths();
+adoptPace(paths);
 const [command = 'help', ...rest] = process.argv.slice(2);
 const flags = new Set(rest.filter((arg) => arg.startsWith('--')));
 const [name] = rest.filter((arg) => !arg.startsWith('--'));
@@ -176,7 +178,7 @@ const when = (secs) =>
 
 const WINDOW_NAMES = { five_hour: '5-hour', seven_day: 'weekly' };
 
-/** One account's use of the forecast window, as cc-pace last saw it. */
+/** One account's use of the forecast window, as the rotation last saw it. */
 function usageLabel(forecast, accountName) {
   const usage = forecast?.accounts?.find((entry) => entry.name === accountName);
   if (!usage) return '';
@@ -193,7 +195,7 @@ function ago(secs) {
   return `${Math.floor(secs / 86400)}d ago`;
 }
 
-/** Every window cc-pace saved of one account, and when it read them. */
+/** Every window saved of one account, and when it read them. */
 function readingLabel(seen, now) {
   const windows = Object.entries(seen?.buckets ?? {});
   if (windows.length === 0) return 'no reading yet';
@@ -264,13 +266,13 @@ function offerText({ account, kind, until, full }) {
 
 const VERDICTS = { spent: 'spent', login: 'login ending' };
 
-/** Whether cc-pace's ranking would switch into the account, or '' when it does not rank it. */
+/** Whether the rotation would switch into the account, or '' when it does not rank it. */
 function verdictLabel(ranked) {
   if (!ranked) return '';
   return `  ${ranked.eligible ? 'usable' : (VERDICTS[ranked.reason] ?? ranked.reason)}`;
 }
 
-/** cc-pace's forecast for all accounts together, in one line. */
+/** The rotation's forecast for all accounts together, in one line. */
 function forecastLine(forecast) {
   if (!forecast) return null;
   const sustain = `${forecast.sustainable} accounts sustain ${forecast.sustainable.toFixed(1)}x`;
@@ -281,7 +283,7 @@ function forecastLine(forecast) {
   return `${pace} At this pace every account runs out ${when(forecast.runsOutAt)}${back}.`;
 }
 
-/** What cc-pace's rotation stopped to ask, and how to answer it. */
+/** What the rotation stopped to ask, and how to answer it. */
 function questionText(question, now = Math.floor(Date.now() / 1000)) {
   const { reason, name: target, used, readAt } = question;
   if (reason === 'spent') {
@@ -303,10 +305,10 @@ const goodUntil = (expiresAt) =>
   expiresAt ? `, good until ${new Date(expiresAt).toISOString().slice(0, 10)}` : '';
 
 const ROTATION_NOTES = {
-  joined: (account) => `'${account}' joins the cc-pace rotation.`,
-  left: (account) => `'${account}' leaves the cc-pace rotation.`,
+  joined: (account) => `'${account}' joins the rotation.`,
+  left: (account) => `'${account}' leaves the rotation.`,
   unreadable: (account) =>
-    `! cc-pace's config could not be read, so its rotation list was not updated for '${account}'.`,
+    `! The rotation's settings could not be read, so its list was not updated for '${account}'.`,
 };
 
 function reportRotation(rotation, account) {
@@ -528,8 +530,8 @@ try {
   case 'rotate': {
     const target = pickRotationTarget(paths);
     console.log(
-      target.by === 'cc-pace'
-        ? `cc-pace ranks '${target.name}' best: most room, at the best pace, with a working login.`
+      target.by === 'ranking'
+        ? `'${target.name}' ranks best: most room, at the best pace, with a working login.`
         : `'${target.name}' was switched away from longest ago.`,
     );
     await switchTo(target.name);
@@ -561,15 +563,15 @@ try {
   }
 
   case 'status': {
-    // Read from the files cc-pace and cc-account publish, so no `claude` process is started.
+    // Read from published files, so no `claude` process is started.
     const accounts = listAccounts(paths);
     if (accounts.length === 0) {
       console.log('No accounts saved. Run: cc-account save <name>');
       break;
     }
     const now = Math.floor(Date.now() / 1000);
-    const readings = paceReadings(paths);
-    const ranking = new Map((paceOutlook(paths, now)?.accounts ?? []).map((ranked) => [ranked.name, ranked]));
+    const readings = rotationReadings(paths);
+    const ranking = new Map((rotationOutlook(paths, now)?.accounts ?? []).map((ranked) => [ranked.name, ranked]));
     const { active } = readRotationState(paths);
     const width = Math.max(...accounts.map((account) => account.name.length));
     for (const { name: accountName } of accounts) {
@@ -578,7 +580,7 @@ try {
         `${marker} ${accountName.padEnd(width)}  ${readingLabel(readings[accountName], now)}${verdictLabel(ranking.get(accountName))}`,
       );
     }
-    const question = paceQuestion(paths, active);
+    const question = rotationQuestion(paths, active);
     if (question) console.log(`\n! ${questionText(question, now)}`);
     break;
   }

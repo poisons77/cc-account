@@ -1,37 +1,24 @@
 # Automatic rotation
 
-Optional, and split across two tools. [cc-pace](https://github.com/poisons77/cc-pace) watches the
-rate-limit windows it already renders in the status line and decides when to move; cc-account
-performs the switch and publishes which account is live.
+Optional. The status line sees how full each window is at every render and decides when to move; cc-account
+performs the switch and publishes which account is live. Without the status line, the plugin's own check
+covers the same limits: see Automatic switching in the README.
 
-Neither tool needs the other. cc-account switches on demand with no statusline installed; cc-pace
-renders usage with one account. The pairing exists because each holds half of what an automatic
-switch needs: cc-pace sees the rate-limit windows and cc-account can act on them, say who is now
-live, and say until when each login works.
+## Set the status line
 
-## Install cc-pace
-
-```console
-npm install -g claude-code-pace
-```
-
-Then point Claude Code's status line at it, in `~/.claude/settings.json`:
+Rotation switches through the global install, `npm install -g cc-account`. Point Claude Code's status line at
+it, in `~/.claude/settings.json`:
 
 ```json
-{ "statusLine": { "type": "command", "command": "cc-pace", "refreshInterval": 60 } }
+{ "statusLine": { "type": "command", "command": "cc-account statusline", "refreshInterval": 60 } }
 ```
 
-`cc-pace --setup` prints that snippet. `cc-account statusline` is the same line without a second install:
-use it as the command instead, on the same config. cc-account is installed globally too
-(`npm install -g cc-account`): the rotation config names `cc-account` as a command, which has to be
-on `PATH`.
+`cc-account statusline --setup` prints that snippet. `/cc-account config` sets the rotation; the settings are
+in `~/.config/cc-account/config.json`.
 
-Rotation runs when the status line renders, so a status line that is not cc-pace runs no rotation.
+## One command at a threshold
 
-## The cheap link
-
-cc-pace can run one command per window when a bucket crosses a percentage, without knowing anything
-about accounts. In `~/.config/cc-pace/config.json`:
+The status line can run one command per window when a bucket crosses a percentage:
 
 ```json
 {
@@ -41,7 +28,7 @@ about accounts. In `~/.config/cc-pace/config.json`:
 
 `rotate` moves to the account switched away from longest ago, or to the one the rotation engine
 ranks best while it runs, so no names appear in the config and
-nothing is stored beyond a latch that clears when the window resets. This is the whole integration
+nothing is stored beyond a latch that clears when the window resets. This is all it takes
 for a two-account setup that only needs to get off a spent window.
 
 ## The rotation engine
@@ -56,8 +43,7 @@ peer has the most room.
 {
   "rotation": {
     "accounts": ["work", "personal"],
-    "buckets": { "five_hour": 95, "seven_day": { "at": 95, "lateAt": 99, "lateWithinSecs": 129600 } },
-    "command": "cc-account"
+    "buckets": { "five_hour": 95, "seven_day": { "at": 95, "lateAt": 99, "lateWithinSecs": 129600 } }
   }
 }
 ```
@@ -71,15 +57,13 @@ refills.
   "rotation": {
     "primary": "work",
     "fallback": "personal",
-    "buckets": { "five_hour": 95, "seven_day": 99 },
-    "command": "cc-account"
+    "buckets": { "five_hour": 95, "seven_day": 99 }
   }
 }
 ```
 
 Account names are cc-account snapshot names, so each must exist - run `cc-account save` once per
-account first. `command` is invoked as `<command> use <account>`; `cc-account`, the global install,
-is also the default when `command` is left out.
+account first. The switch runs `cc-account use <account>`; `command` names another path to it.
 
 A bucket takes a plain percentage, or `{ "at", "lateAt", "lateWithinSecs" }` to raise the bar as the
 reset nears: percent abandoned early in a weekly window is gone for days, while the same percent
@@ -90,8 +74,8 @@ One account can have limits of its own: in `/cc-account config`, open that accou
 returns it to the shared value. Every other account keeps following the shared limits. In the config file
 this is `perAccount`, for example `"perAccount": { "work": { "seven_day": 80 } }`.
 
-The full field list, including per-window thresholds and the return grace period, is in
-[cc-pace's rotation guide](https://github.com/poisons77/cc-pace/blob/main/docs/rotation.md).
+`returnGraceSeconds` is how long to wait after the primary's window resets before returning to it, and
+`askIfUnreadSecs` how old a reading may be before rotation asks instead of switching.
 
 ## Why cc-account publishes identity
 
@@ -111,10 +95,10 @@ refreshing, rewritten whenever a snapshot or the live login changes:
 The engine skips an account whose login ends within the hour, the same hour in which cc-account
 alerts in red.
 
-## What cc-account reads back
+## What the rotation publishes
 
-cc-pace publishes its judgement in its own `rotation-state.json`, beside its config, and cc-account
-only reads it, for six hours after cc-pace last wrote it:
+Its judgement is in `~/.config/cc-account/rotation-state.json`, beside the settings, and counts for six hours
+after the last render:
 
 - `ranking`: every account, best first. `rotate` takes the first eligible one that is not live.
 - `forecast`: when the quota of all accounts together runs out at the current burn, shown by `list`.
@@ -132,10 +116,8 @@ prompt until an account is picked:
 ! Rotation stopped: 'work' was already at 99% when it switched there. Pick an account with /cc-account <name>; /cc-account status compares them.
 ```
 
-`/cc-account <name>` switches and answers it; `/cc-account rotate` takes cc-pace's best-ranked
+`/cc-account <name>` switches and answers it; `/cc-account rotate` takes the best-ranked
 account.
-
-Point cc-pace elsewhere with its `store` field if `CC_ACCOUNT_HOME` moves the snapshots.
 
 ## After a manual login
 
@@ -148,7 +130,7 @@ $ cc-account current
 
 Run this any time the status line names an account you are not on.
 
-## Rotating without cc-pace
+## Rotating without a ranking
 
 With no ranking to follow, `rotate` switches to the account switched away from longest ago:
 
@@ -176,7 +158,7 @@ On Linux and macOS the same job is a `systemd` timer, a `launchd` agent, or an `
 
 ## Limits
 
-cc-pace rotates **when the status line renders**. Headless sessions, long subagent runs and other
+The status line rotates **when the status line renders**. Headless sessions, long subagent runs and other
 programs are covered by cc-account's own check, which follows the same limits about every five minutes and
 needs the plugin: see Automatic switching in the README.
 
@@ -187,8 +169,8 @@ before moving. With both accounts near their weekly caps it moves anyway, then r
 Two sessions can cross a threshold at the same moment and both fire. The second lands on an
 account that is already active and stops without writing.
 
-The cheap link has no ranking, so `rotate` there can land on an account that is spent or whose
+A command at a threshold has no ranking, so `rotate` there can land on an account that is spent or whose
 login has ended. `cc-account list` shows every expiry; `cc-account renew <name>` resets one.
 
-An account never live since cc-pace started is counted as full in the ranking and the forecast,
+An account never live since the status line was set is counted as full in the ranking and the forecast,
 until its first turn shows its real use.

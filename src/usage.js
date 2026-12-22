@@ -13,7 +13,7 @@ import { dropOffer, publishResets } from './offers.js';
 
 /**
  * How full each account is, asked of Anthropic itself, so it holds every use of the account: headless
- * runs, other machines and claude.ai included, with or without cc-pace. An account is read through
+ * runs, other machines and claude.ai included, with or without a status line. An account is read through
  * its lane, or through the live login while it is the live account.
  *
  * `usage.json` keeps the last reading of each account and a trail of its weekly percentage. It is
@@ -163,7 +163,7 @@ export async function refreshUsage(paths, now = unixNow()) {
     for (const [name, record] of asked) {
       if (weekGivenBack(before[name], record)) dropOffer(paths, name, 'weekly-reset');
     }
-    // A reset whose deadline passed is taken out for cc-pace too.
+    // A reset whose deadline passed is taken out for the rotation too.
     publishResets(paths, now);
     return records;
   } finally {

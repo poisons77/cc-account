@@ -12,13 +12,13 @@ const BIN = join(HERE, '..', '..', 'bin', 'cc-account.js');
 const fixture = (name) => readFileSync(join(HERE, 'fixtures', `${name}.json`), 'utf8');
 
 // The rotation engine reads Claude Code's prompt history; every child inherits this empty one.
-process.env.CLAUDE_CONFIG_DIR = mkdtempSync(join(tmpdir(), 'cc-pace-claude-'));
+process.env.CLAUDE_CONFIG_DIR = mkdtempSync(join(tmpdir(), 'cc-line-claude-'));
 
 // Every run gets its own config directory. The CLI writes burn history and runs the rotation
 // engine beside the config file, so a test against the real one would overwrite the user's history
 // and could switch their account.
 function sandbox(config) {
-  const dir = mkdtempSync(join(tmpdir(), 'cc-pace-test-'));
+  const dir = mkdtempSync(join(tmpdir(), 'cc-line-test-'));
   const file = join(dir, 'config.json');
   if (config !== undefined) writeFileSync(file, typeof config === 'string' ? config : JSON.stringify(config));
   return { dir, file };
@@ -29,7 +29,7 @@ function run(args = [], input = '', { env = {}, config } = {}) {
   return execFileSync(process.execPath, [BIN, 'statusline', ...args], {
     input,
     encoding: 'utf8',
-    env: { ...process.env, NO_COLOR: '1', TZ: 'UTC', CC_PACE_CONFIG: file, ...env },
+    env: { ...process.env, NO_COLOR: '1', TZ: 'UTC', CC_ACCOUNT_CONFIG: file, ...env },
   });
 }
 
@@ -85,7 +85,7 @@ test('--config reports the resolved configuration', () => {
 });
 
 test('environment overrides reach the renderer', () => {
-  const out = run([], fixture('on-pace'), { env: { CC_PACE_SEGMENTS: 'weekly' } });
+  const out = run([], fixture('on-pace'), { env: { CC_ACCOUNT_SEGMENTS: 'weekly' } });
   assert.equal(out, 'Week: 71% (2d0h) 0.99x');
 });
 
@@ -98,7 +98,7 @@ function weeklyAt(now, used) {
 
 test('the burn warning comes from history the CLI records across renders', () => {
   const { dir, file } = sandbox();
-  const env = { ...process.env, NO_COLOR: '1', TZ: 'UTC', CC_PACE_CONFIG: file, CC_PACE_SEGMENTS: 'burn' };
+  const env = { ...process.env, NO_COLOR: '1', TZ: 'UTC', CC_ACCOUNT_CONFIG: file, CC_ACCOUNT_SEGMENTS: 'burn' };
   const at = (now, used) =>
     execFileSync(process.execPath, [BIN, 'statusline'], { input: weeklyAt(now, used), encoding: 'utf8', env });
 
@@ -117,14 +117,14 @@ test('the rotation segment shows what the engine last published', () => {
   const out = execFileSync(process.execPath, [BIN, 'statusline'], {
     input: weeklyAt(1800000000, 10),
     encoding: 'utf8',
-    env: { ...process.env, NO_COLOR: '1', CC_PACE_CONFIG: file },
+    env: { ...process.env, NO_COLOR: '1', CC_ACCOUNT_CONFIG: file },
   });
   assert.equal(out, '→ switching to work');
 });
 
 test('each session sees its own share of the burn, and the shares add up to 100%', () => {
   const { dir, file } = sandbox();
-  const env = { ...process.env, NO_COLOR: '1', CC_PACE_CONFIG: file, CC_PACE_SEGMENTS: 'share' };
+  const env = { ...process.env, NO_COLOR: '1', CC_ACCOUNT_CONFIG: file, CC_ACCOUNT_SEGMENTS: 'share' };
   const at = (id, now, cost) =>
     execFileSync(process.execPath, [BIN, 'statusline'], {
       input: JSON.stringify({ _now: now, session_id: id, cost: { total_cost_usd: cost } }),
@@ -156,14 +156,14 @@ test('rotation switched off from the menu renders and decides nothing', () => {
   const out = execFileSync(process.execPath, [BIN, 'statusline'], {
     input: weeklyAt(1800000000, 10),
     encoding: 'utf8',
-    env: { ...process.env, NO_COLOR: '1', CC_PACE_CONFIG: file },
+    env: { ...process.env, NO_COLOR: '1', CC_ACCOUNT_CONFIG: file },
   });
   assert.equal(out, '');
 });
 
 test('--demo leaves no history behind', () => {
   const { dir, file } = sandbox();
-  execFileSync(process.execPath, [BIN, 'statusline', '--demo'], { encoding: 'utf8', env: { ...process.env, CC_PACE_CONFIG: file } });
+  execFileSync(process.execPath, [BIN, 'statusline', '--demo'], { encoding: 'utf8', env: { ...process.env, CC_ACCOUNT_CONFIG: file } });
   assert.ok(!existsSync(join(dir, 'burn-history.json')));
 });
 
@@ -171,7 +171,7 @@ test('--demo leaves no history behind', () => {
 test('a live render on Windows schedules the stuck-copy sweep, a fixture never does', () => {
   const live = sandbox();
   const fixed = sandbox();
-  const env = (file) => ({ ...process.env, NO_COLOR: '1', CC_PACE_CONFIG: file });
+  const env = (file) => ({ ...process.env, NO_COLOR: '1', CC_ACCOUNT_CONFIG: file });
   execFileSync(process.execPath, [BIN, 'statusline'], { input: '{}', encoding: 'utf8', env: env(live.file) });
   execFileSync(process.execPath, [BIN, 'statusline'], { input: fixture('on-pace'), encoding: 'utf8', env: env(fixed.file) });
   assert.equal(existsSync(join(live.dir, 'reap-stamp.json')), process.platform === 'win32');
@@ -183,7 +183,7 @@ test('reapStuck: false keeps the sweep off', () => {
   execFileSync(process.execPath, [BIN, 'statusline'], {
     input: '{}',
     encoding: 'utf8',
-    env: { ...process.env, CC_PACE_CONFIG: file },
+    env: { ...process.env, CC_ACCOUNT_CONFIG: file },
   });
   assert.ok(!existsSync(join(dir, 'reap-stamp.json')));
 });

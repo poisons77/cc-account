@@ -4,6 +4,16 @@ Every release since 0.4.0 is also on [GitHub Releases](https://github.com/poison
 and every release on npm as [`cc-account`](https://www.npmjs.com/package/cc-account). The plugin
 carries the same version: `/plugin update cc-account` to get it.
 
+## 0.15.0 - 2026-12-22
+
+**Changed**
+
+- cc-account keeps its own settings for the status line and the rotation, in `~/.config/cc-account`. It no longer
+  reads or writes cc-pace's: the first run copies its settings and history, and leaves its files as they are.
+  If cc-pace still draws your status line, set `cc-account statusline` instead, so both follow the same settings.
+- The status line's variables are `CC_ACCOUNT_CONFIG`, `CC_ACCOUNT_SEGMENTS`, `CC_ACCOUNT_SEPARATOR`,
+  `CC_ACCOUNT_ETA`, `CC_ACCOUNT_ASCII` and `CC_ACCOUNT_COLOR`.
+
 ## 0.14.1 - 2026-12-22
 
 **Fixed**

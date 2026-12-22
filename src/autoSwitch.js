@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import { authStatus, EXPIRY_URGENT_MS, loggedInEmail, useAccount } from './accounts.js';
 import { fuelReport } from './fuelReport.js';
 import { takeLock } from './lock.js';
-import { paceQuestion, readPaceConfig } from './paceRotation.js';
+import { rotationQuestion, readLineConfig } from './rotationConfig.js';
 import { readRotationState, updateRotationState } from './rotationState.js';
 import { inRotation, modeOf } from './settings.js';
 
@@ -12,7 +12,7 @@ import { inRotation, modeOf } from './settings.js';
  * status line has to be on screen, so headless sessions and other programs' use count too. It runs
  * after each reading, started by a session's minute poll or by a program connected over MCP.
  */
-// cc-pace decides from the status line on the same limits: a switch either of them made is left
+// The status line decides on its render on the same limits: a switch either of them made is left
 // alone this long, so the two never act on the same moment.
 const SETTLE_SECS = 2 * 60;
 // Older readings than this say too little to move every session on.
@@ -39,14 +39,14 @@ function nextAccount(rotation, report, live, now) {
 /** Switch when it is due. The move as `{ from, to, back, at }`, `back` for
  * a return to the primary, or null when nothing had to change. */
 export function switchIfDue(paths, now = Math.floor(Date.now() / 1000)) {
-  const rotation = readPaceConfig(paths, null)?.rotation;
+  const rotation = readLineConfig(paths, null)?.rotation;
   if (!rotation || modeOf(rotation) === 'off') return null;
 
   const due = () => {
     const state = readRotationState(paths);
     if (now - (state.switchedAt ?? 0) < SETTLE_SECS) return null;
     // The rotation stopped to ask a person: answering is theirs.
-    if (paceQuestion(paths, state.active ?? null)) return null;
+    if (rotationQuestion(paths, state.active ?? null)) return null;
     const report = fuelReport(paths, { now });
     const live = report.accounts.find((account) => account.active);
     if (!live || !inRotation(rotation, live.name) || now - (live.readAt ?? 0) > FRESH_SECS) return null;

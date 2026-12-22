@@ -11,7 +11,7 @@ import { record, recentRate, projectWall, trimImplausible, update } from '../../
 const T0 = 1_000_000;
 const RESET = T0 + 2 * 86400;
 const wk = (u, r = RESET) => ({ seven_day: { used_percentage: u, resets_at: r } });
-const historyFile = () => join(mkdtempSync(join(tmpdir(), 'cc-pace-')), 'burn-history.json');
+const historyFile = () => join(mkdtempSync(join(tmpdir(), 'cc-line-')), 'burn-history.json');
 
 test('a quiet stretch followed by a hard hour is visible in the recent rate', () => {
   let h = {};
@@ -45,7 +45,7 @@ test('a stale reading from an idle session cannot fake a steep slope', () => {
 });
 
 test('history poisoned before the guard existed heals itself on read', () => {
-  // Verbatim from ~/.config/cc-pace/burn-history.json: an 8% sample from an idle session, the
+  // Verbatim from a real burn-history.json: an 8% sample from an idle session, the
   // true 26% sixty-seven seconds later, then a normal 27%. Read whole, the series projects a
   // 64%/h burn and a wall an hour out; only the last leg is real.
   const series = [
@@ -152,7 +152,7 @@ test('the wall segment names the bucket it is about', () => {
   assert.match(seg.text, /^Session 20m to 100% \(\d\d:\d\d\)$/);
 });
 
-test("a model's window is named after the model, even one cc-pace has never heard of", () => {
+test("a model's window is named after the model, even one the line has never heard of", () => {
   const file = historyFile();
   const haiku = (u) => ({ seven_day_haiku: { used_percentage: u, resets_at: RESET } });
 

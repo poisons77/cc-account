@@ -33,16 +33,16 @@ const saveAll = (...names) => {
   }
 };
 
-const writePace = (config) => {
-  fs.mkdirSync(path.dirname(paths.paceConfig), { recursive: true });
-  fs.writeFileSync(paths.paceConfig, JSON.stringify(config));
+const writeRule = (config) => {
+  fs.mkdirSync(path.dirname(paths.lineConfig), { recursive: true });
+  fs.writeFileSync(paths.lineConfig, JSON.stringify(config));
 };
 
-const rotation = () => readJson(paths.paceConfig).rotation;
+const rotation = () => readJson(paths.lineConfig).rotation;
 const value = (key) => describeSettings(paths).find((setting) => setting.key === key)?.value;
 const keys = () => describeSettings(paths).map((setting) => setting.key);
 
-test('with no cc-pace config, rotation reads as off and only the switch is offered', () => {
+test('with no settings file, rotation reads as off and only the switch is offered', () => {
   assert.deepEqual(keys(), ['mode', 'sessionNotices']);
   assert.equal(value('mode'), 'off');
 });
@@ -54,7 +54,7 @@ test('session notices are on until turned off, and live in cc-account\'s own set
 
   assert.equal(value('sessionNotices'), 'off');
   assert.deepEqual(readJson(paths.settings), { sessionNotices: false });
-  assert.equal(fs.existsSync(paths.paceConfig), false);
+  assert.equal(fs.existsSync(paths.lineConfig), false);
 });
 
 test('turning rotation on between peers lists every saved account', needsFileBackend, () => {
@@ -71,12 +71,12 @@ test('rotation is refused with fewer than two saved accounts', needsFileBackend,
   saveAll('work');
 
   assert.throws(() => applySetting(paths, 'mode', 'peers'), /at least two saved accounts/);
-  assert.equal(fs.existsSync(paths.paceConfig), false);
+  assert.equal(fs.existsSync(paths.lineConfig), false);
 });
 
 test('turning rotation off keeps every other choice, so turning it back on restores them', needsFileBackend, () => {
   saveAll('work', 'personal');
-  writePace({ rotation: { accounts: ['work', 'personal'], buckets: { five_hour: 90 } } });
+  writeRule({ rotation: { accounts: ['work', 'personal'], buckets: { five_hour: 90 } } });
 
   applySetting(paths, 'mode', 'off');
   assert.equal(rotation().enabled, false);
@@ -87,9 +87,9 @@ test('turning rotation off keeps every other choice, so turning it back on resto
   assert.deepEqual(rotation().accounts, ['work', 'personal']);
 });
 
-test('primary-and-fallback drops the peer list, which cc-pace would otherwise read first', needsFileBackend, () => {
+test('primary-and-fallback drops the peer list, which the rotation would otherwise read first', needsFileBackend, () => {
   saveAll('work', 'personal');
-  writePace({ rotation: { accounts: ['work', 'personal'] } });
+  writeRule({ rotation: { accounts: ['work', 'personal'] } });
 
   applySetting(paths, 'mode', 'primary-fallback');
 
@@ -102,7 +102,7 @@ test('primary-and-fallback drops the peer list, which cc-pace would otherwise re
 
 test('an account leaves and rejoins the peer list without reordering the rest', needsFileBackend, () => {
   saveAll('work', 'personal', 'third');
-  writePace({ rotation: { accounts: ['third', 'work', 'personal'] } });
+  writeRule({ rotation: { accounts: ['third', 'work', 'personal'] } });
 
   applySetting(paths, 'account.work', 'off');
   assert.deepEqual(rotation().accounts, ['third', 'personal']);
@@ -113,9 +113,9 @@ test('an account leaves and rejoins the peer list without reordering the rest', 
   assert.deepEqual(rotation().accounts, ['third', 'personal', 'work']);
 });
 
-test('thresholds read from any shape cc-pace accepts and write back as one object', needsFileBackend, () => {
+test('thresholds read from any shape the rotation accepts and write back as one object', needsFileBackend, () => {
   saveAll('work', 'personal');
-  writePace({ rotation: { accounts: ['work', 'personal'], buckets: ['five_hour', 'seven_day'], at: 90 } });
+  writeRule({ rotation: { accounts: ['work', 'personal'], buckets: ['five_hour', 'seven_day'], at: 90 } });
 
   assert.equal(value('five_hour'), '90');
   assert.equal(value('seven_day'), '90');
@@ -128,7 +128,7 @@ test('thresholds read from any shape cc-pace accepts and write back as one objec
 
 test('the later weekly bar is set and cleared together with its window', needsFileBackend, () => {
   saveAll('work', 'personal');
-  writePace({ rotation: { accounts: ['work', 'personal'], buckets: { seven_day: 95 } } });
+  writeRule({ rotation: { accounts: ['work', 'personal'], buckets: { seven_day: 95 } } });
 
   applySetting(paths, 'seven_day.lateAt', '99');
   assert.deepEqual(rotation().buckets.seven_day, { at: 95, lateAt: 99, lateWithinSecs: 129600 });
@@ -142,7 +142,7 @@ test('the later weekly bar is set and cleared together with its window', needsFi
 
 test('each account in the rotation gets its own limit rows, following every account until set', needsFileBackend, () => {
   saveAll('work', 'personal', 'spare');
-  writePace({
+  writeRule({
     rotation: {
       accounts: ['work', 'personal'],
       buckets: { five_hour: 95, seven_day: { at: 90, lateAt: 95, lateWithinSecs: 172800 } },
@@ -173,7 +173,7 @@ test('each account in the rotation gets its own limit rows, following every acco
 
 test('an account drops the late bar alone, or keeps its own when the shared one goes', needsFileBackend, () => {
   saveAll('work', 'personal');
-  writePace({ rotation: { accounts: ['work', 'personal'], buckets: { seven_day: { at: 90, lateAt: 95, lateWithinSecs: 172800 } } } });
+  writeRule({ rotation: { accounts: ['work', 'personal'], buckets: { seven_day: { at: 90, lateAt: 95, lateWithinSecs: 172800 } } } });
 
   applySetting(paths, 'limits.work.seven_day.lateAt', 'off');
   assert.deepEqual(rotation().perAccount, { work: { seven_day: { lateAt: false } } });
@@ -188,7 +188,7 @@ test('an account drops the late bar alone, or keeps its own when the shared one 
 test('a window no longer watched, or an account removed, takes its own limits with it', needsFileBackend, () => {
   // Saved last, `personal` is the live account, which cannot be removed.
   saveAll('work', 'spare', 'personal');
-  writePace({ rotation: { accounts: ['work', 'personal', 'spare'], buckets: { five_hour: 95, seven_day: 90 } } });
+  writeRule({ rotation: { accounts: ['work', 'personal', 'spare'], buckets: { five_hour: 95, seven_day: 90 } } });
   applySetting(paths, 'limits.work.five_hour', '85');
   applySetting(paths, 'limits.work.seven_day', '80');
   applySetting(paths, 'limits.spare.seven_day', '98');
@@ -202,29 +202,29 @@ test('a window no longer watched, or an account removed, takes its own limits wi
 
 test('the last watched window cannot be switched off', needsFileBackend, () => {
   saveAll('work', 'personal');
-  writePace({ rotation: { accounts: ['work', 'personal'], buckets: { five_hour: 95 } } });
+  writeRule({ rotation: { accounts: ['work', 'personal'], buckets: { five_hour: 95 } } });
 
   assert.throws(() => applySetting(paths, 'five_hour', 'off'), /At least one window/);
 });
 
 test('a value outside the choices, or an unknown key, changes nothing', needsFileBackend, () => {
   saveAll('work', 'personal');
-  writePace({ rotation: { accounts: ['work', 'personal'] } });
-  const before = readFile(paths.paceConfig);
+  writeRule({ rotation: { accounts: ['work', 'personal'] } });
+  const before = readFile(paths.lineConfig);
 
   assert.throws(() => applySetting(paths, 'five_hour', '77'), /not a choice for five_hour/);
   assert.throws(() => applySetting(paths, 'nonsense', '1'), /Unknown setting/);
-  assert.equal(readFile(paths.paceConfig), before);
+  assert.equal(readFile(paths.lineConfig), before);
 });
 
-test('the rest of the cc-pace config survives every change', needsFileBackend, () => {
+test('the rest of the settings file survives every change', needsFileBackend, () => {
   saveAll('work', 'personal');
-  writePace({ segments: ['limits'], rotation: { accounts: ['work', 'personal'], command: 'cc-account' } });
+  writeRule({ segments: ['limits'], rotation: { accounts: ['work', 'personal'], command: 'cc-account' } });
 
   applySetting(paths, 'switchAheadSecs', '600');
   applySetting(paths, 'ascii', 'on');
 
-  const config = readJson(paths.paceConfig);
+  const config = readJson(paths.lineConfig);
   assert.deepEqual(config.segments, ['limits']);
   assert.equal(config.rotation.command, 'cc-account');
   assert.equal(config.rotation.switchAheadSecs, 600);
@@ -234,12 +234,12 @@ test('the rest of the cc-pace config survives every change', needsFileBackend, (
   assert.equal('switchAheadSecs' in rotation(), false);
 });
 
-test('a cc-pace config that cannot be read is reported, never written over', () => {
-  fs.mkdirSync(path.dirname(paths.paceConfig), { recursive: true });
-  fs.writeFileSync(paths.paceConfig, '{ "rotation": torn');
+test('a settings file that cannot be read is reported, never written over', () => {
+  fs.mkdirSync(path.dirname(paths.lineConfig), { recursive: true });
+  fs.writeFileSync(paths.lineConfig, '{ "rotation": torn');
 
   assert.throws(() => describeSettings(paths));
-  assert.equal(readFile(paths.paceConfig), '{ "rotation": torn');
+  assert.equal(readFile(paths.lineConfig), '{ "rotation": torn');
 });
 
 test('the sign-in browser is free text, and empty returns to a private window', needsFileBackend, () => {

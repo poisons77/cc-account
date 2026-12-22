@@ -32,8 +32,8 @@ function readings(byName, ago = 0) {
 }
 
 function rotation(block) {
-  fs.mkdirSync(path.dirname(paths.paceConfig), { recursive: true });
-  fs.writeFileSync(paths.paceConfig, JSON.stringify({ rotation: block }));
+  fs.mkdirSync(path.dirname(paths.lineConfig), { recursive: true });
+  fs.writeFileSync(paths.lineConfig, JSON.stringify({ rotation: block }));
 }
 
 const live = () => authStatus().email;
@@ -78,7 +78,7 @@ test('nothing moves with the rotation off or unset, right after a switch, or on 
   readings(spent);
   rotation({ enabled: false, accounts: ['work', 'home'], buckets: { seven_day: 90 } });
   assert.equal(switchIfDue(paths, now), null);
-  fs.rmSync(paths.paceConfig);
+  fs.rmSync(paths.lineConfig);
   assert.equal(switchIfDue(paths, now), null);
 
   rotation({ accounts: ['work', 'home', 'spare'], buckets: { seven_day: 90 } });
@@ -88,7 +88,7 @@ test('nothing moves with the rotation off or unset, right after a switch, or on 
 
 test('a question the rotation stopped on is left for the person', options, () => {
   readings({ work: [95, 3 * DAY], home: [20, 5 * DAY], spare: [20, 2 * DAY] });
-  fs.writeFileSync(paths.paceState, JSON.stringify({ ask: { reason: 'spent', on: 'work', name: 'work', used: 95, at: now } }));
+  fs.writeFileSync(paths.lineState, JSON.stringify({ ask: { reason: 'spent', on: 'work', name: 'work', used: 95, at: now } }));
   assert.equal(switchIfDue(paths, now), null);
 });
 

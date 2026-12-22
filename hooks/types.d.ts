@@ -49,7 +49,7 @@ export type Alerts = {
   hold: { text: string } | null
   /** Free resets to take now, before they are lost or because the account is full. */
   offers: { text: string }[]
-  /** What cc-pace's rotation stopped to ask; it waits for a person. */
+  /** What the rotation stopped to ask; it waits for a person. */
   question: { text: string; at: number } | null
   /** The automatic switch of the last minutes. */
   moved: { text: string; at: number } | null

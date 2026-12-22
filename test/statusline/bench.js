@@ -17,7 +17,7 @@ const input = readFileSync(join(HERE, 'fixtures', 'on-pace.json'), 'utf8');
 
 // The CLI writes burn history beside its config, and runs the rotation engine when one is
 // configured. Point it at an empty directory so the bench measures defaults and touches nothing real.
-const env = { ...process.env, CC_PACE_CONFIG: join(mkdtempSync(join(tmpdir(), 'cc-pace-bench-')), 'config.json') };
+const env = { ...process.env, CC_ACCOUNT_CONFIG: join(mkdtempSync(join(tmpdir(), 'cc-line-bench-')), 'config.json') };
 
 const RUNS = Number(process.env.BENCH_RUNS || 20);
 const OVERHEAD_BUDGET_MS = Number(process.env.BENCH_BUDGET_MS || 30);

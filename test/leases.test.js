@@ -81,8 +81,8 @@ test('work stays on its account until that is full, then moves', needsFileBacken
 });
 
 test('a named account is given past its bar, refused only when truly full or unknown, and does not move the work', needsFileBackend, async () => {
-  fs.mkdirSync(path.dirname(paths.paceConfig), { recursive: true });
-  fs.writeFileSync(paths.paceConfig, JSON.stringify({ rotation: { accounts: ['work', 'home'], buckets: { seven_day: 80 } } }));
+  fs.mkdirSync(path.dirname(paths.lineConfig), { recursive: true });
+  fs.writeFileSync(paths.lineConfig, JSON.stringify({ rotation: { accounts: ['work', 'home'], buckets: { seven_day: 80 } } }));
   await ask('t1');
   readings({ work: [20, DAY], home: [95, 5 * DAY] });
   assert.equal((await ask('t2', { account: 'home' })).account, 'home');

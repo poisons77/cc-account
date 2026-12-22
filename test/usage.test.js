@@ -149,8 +149,8 @@ test('the report plans with the reading, the bar and the rotation list', needsFi
   assert.ok(Math.abs(report.rate - 60 / 72) < 0.05);
   assert.ok(fuelReport(paths, { model: 'fable', now }).rate < report.rate);
 
-  fs.mkdirSync(path.dirname(paths.paceConfig), { recursive: true });
-  fs.writeFileSync(paths.paceConfig, JSON.stringify({ rotation: { accounts: ['a', 'b'] } }));
+  fs.mkdirSync(path.dirname(paths.lineConfig), { recursive: true });
+  fs.writeFileSync(paths.lineConfig, JSON.stringify({ rotation: { accounts: ['a', 'b'] } }));
   const outside = fuelReport(paths, { now });
   assert.equal(outside.accounts[0].refused, 'not-in-rotation');
   assert.equal(outside.account, null);
@@ -173,7 +173,7 @@ test("an account's own bar wins, and a shared late bar still applies near the re
   assert.equal(inRotation({ ...rotation, enabled: false }, 'c'), true);
 });
 
-test('cc-pace is told which account has a free weekly reset, and when it is gone', needsFileBackend, async () => {
+test('the rotation is told which account has a free weekly reset, and when it is gone', needsFileBackend, async () => {
   addOffer(paths, 'work', '2x', '2099-12-25', '15:59');
   assert.equal(readRotationState(paths).resets, undefined);
   const { until } = addOffer(paths, 'work', 'weekly-reset', '2099-12-25', '15:59');
@@ -196,8 +196,8 @@ test('a free reset does not lift the 5-hour limit, and is not announced when the
 
   usage.accounts.work.windows = { seven_day: { used: 95, resets: now + 3 * DAY }, five_hour: { used: 10, resets: now + 3600 } };
   fs.writeFileSync(paths.usage, JSON.stringify(usage));
-  fs.mkdirSync(path.dirname(paths.paceConfig), { recursive: true });
-  fs.writeFileSync(paths.paceConfig, JSON.stringify({ rotation: { accounts: ['work', 'home'], buckets: { seven_day: 85, five_hour: 80 } } }));
+  fs.mkdirSync(path.dirname(paths.lineConfig), { recursive: true });
+  fs.writeFileSync(paths.lineConfig, JSON.stringify({ rotation: { accounts: ['work', 'home'], buckets: { seven_day: 85, five_hour: 80 } } }));
   assert.equal(fuelReport(paths, { now }).accounts[0].full, false, 'past its weekly bar, still usable');
   usage.accounts.work.windows.five_hour.used = 81;
   fs.writeFileSync(paths.usage, JSON.stringify(usage));

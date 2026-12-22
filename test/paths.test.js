@@ -39,18 +39,19 @@ test('CC_ACCOUNT_HOME relocates the store and nothing else', () => {
   assert.equal(paths.configDir, path.join(home, '.claude'));
 });
 
-test('the cc-pace config is found where cc-pace looks for it', () => {
-  assert.equal(resolvePaths({}, home).paceConfig, path.join(home, '.config', 'cc-pace', 'config.json'));
+test('the settings have a folder of their own, outside the store', () => {
+  assert.equal(resolvePaths({}, home).lineConfig, path.join(home, '.config', 'cc-account', 'config.json'));
   const xdg = path.join(path.sep, 'xdg');
-  assert.equal(resolvePaths({ XDG_CONFIG_HOME: xdg }, home).paceConfig, path.join(xdg, 'cc-pace', 'config.json'));
+  assert.equal(resolvePaths({ XDG_CONFIG_HOME: xdg }, home).lineConfig, path.join(xdg, 'cc-account', 'config.json'));
   const pinned = path.join(path.sep, 'pace.json');
-  assert.equal(resolvePaths({ CC_PACE_CONFIG: pinned, XDG_CONFIG_HOME: xdg }, home).paceConfig, pinned);
+  assert.equal(resolvePaths({ CC_ACCOUNT_CONFIG: pinned, XDG_CONFIG_HOME: xdg }, home).lineConfig, pinned);
+  assert.equal(resolvePaths({ CC_ACCOUNT_CONFIG: pinned }, home).paceDir, null, 'a chosen file is never filled from cc-pace');
 });
 
-test('cc-pace rotation state sits beside its config, wherever that is', () => {
+test('the rotation state sits beside its settings, wherever that is', () => {
   const pinned = path.join(path.sep, 'pace', 'config.json');
   assert.equal(
-    resolvePaths({ CC_PACE_CONFIG: pinned }, home).paceState,
+    resolvePaths({ CC_ACCOUNT_CONFIG: pinned }, home).lineState,
     path.join(path.sep, 'pace', 'rotation-state.json'),
   );
 });

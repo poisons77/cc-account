@@ -3,10 +3,11 @@
 // Reads the statusline JSON on stdin and writes a single line on stdout. It must never crash and
 // never hang: any failure degrades to a shorter line, or to nothing at all.
 
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 
+import { resolvePaths } from '../paths.js';
 import { render, metrics, segmentNames } from './render.js';
 import { loadConfig, configPath } from './config.js';
 import { colorEnabled } from './colors.js';
@@ -84,6 +85,8 @@ async function main() {
     return;
   }
 
+  // Loaded only while cc-account has no settings folder: a render pays for nothing it does not need.
+  if (!existsSync(dirname(configPath()))) (await import('../adoptPace.js')).adoptPace(resolvePaths());
   const config = loadConfig();
 
   if (has('--config')) {

@@ -18,10 +18,9 @@ export function resolvePaths(
     ? path.join(configDir, '.claude.json')
     : path.join(home, '.claude.json');
 
-  // cc-pace's config, resolved the way cc-pace resolves it, so its rotation list follows the store.
-  const paceConfig =
-    env.CC_PACE_CONFIG ??
-    path.join(env.XDG_CONFIG_HOME || path.join(home, '.config'), 'cc-pace', 'config.json');
+  // The status line's and the rotation's settings. Outside the store, where every folder is an account.
+  const xdg = env.XDG_CONFIG_HOME || path.join(home, '.config');
+  const lineConfig = env.CC_ACCOUNT_CONFIG ?? path.join(xdg, 'cc-account', 'config.json');
   const store = env.CC_ACCOUNT_HOME ?? path.join(home, '.claude-accounts');
 
   return {
@@ -29,7 +28,7 @@ export function resolvePaths(
     configJson,
     credentialsFile: path.join(configDir, '.credentials.json'),
     store,
-    // cc-account's own settings, those that belong to no account and not to cc-pace.
+    // Settings that belong to no account, to the status line or to the rotation.
     settings: path.join(store, 'settings.json'),
     // Claude Code's user settings, where cc-account turns off claude.ai connectors it serves itself.
     claudeSettings: path.join(configDir, 'settings.json'),
@@ -50,9 +49,11 @@ export function resolvePaths(
     offers: path.join(store, 'offers.json'),
     // Which program works on which account through the MCP, what it takes, and what its turns cost.
     leases: path.join(store, 'leases.json'),
-    paceConfig,
-    // cc-pace's rotation engine state, beside its config: the account ranking `rotate` follows.
-    paceState: path.join(path.dirname(paceConfig), 'rotation-state.json'),
+    lineConfig,
+    // The rotation engine's state, beside its settings: the account ranking `rotate` follows.
+    lineState: path.join(path.dirname(lineConfig), 'rotation-state.json'),
+    // Where cc-pace keeps the same files, copied once (src/adoptPace.js); null with a config of its own.
+    paceDir: env.CC_ACCOUNT_CONFIG ? null : env.CC_PACE_CONFIG ? path.dirname(env.CC_PACE_CONFIG) : path.join(xdg, 'cc-pace'),
     // Regenerable caches. A stale one reports the previous account.
     authCaches: [
       path.join(configDir, 'daemon-auth-status.json'),

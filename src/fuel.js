@@ -10,7 +10,7 @@ const HOUR = 3600;
 /**
  * How far an account with an unused free weekly reset is used, whatever its own bar: the reset gives
  * everything back, so what the bar keeps would be thrown away. The last percent stays, so a session
- * moves on before a turn is cut off. cc-pace switches at the same number (`FREE_RESET_AT`).
+ * moves on before a turn is cut off.
  */
 export const RESET_BAR = 99;
 const WEEK = 7 * 86400;

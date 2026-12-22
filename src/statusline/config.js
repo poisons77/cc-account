@@ -52,14 +52,14 @@ export const DEFAULTS = {
   reapStuck: true,
 };
 
-export const configPath = (env = process.env) => resolvePaths(env).paceConfig;
+export const configPath = (env = process.env) => resolvePaths(env).lineConfig;
 
 function fromEnv(env) {
   const out = {};
-  if (env.CC_PACE_SEGMENTS) out.segments = env.CC_PACE_SEGMENTS.split(',').map((s) => s.trim());
-  if (env.CC_PACE_SEPARATOR) out.separator = env.CC_PACE_SEPARATOR;
-  if (env.CC_PACE_ETA) out.eta = env.CC_PACE_ETA;
-  if (env.CC_PACE_ASCII === '1') out.ascii = true;
+  if (env.CC_ACCOUNT_SEGMENTS) out.segments = env.CC_ACCOUNT_SEGMENTS.split(',').map((s) => s.trim());
+  if (env.CC_ACCOUNT_SEPARATOR) out.separator = env.CC_ACCOUNT_SEPARATOR;
+  if (env.CC_ACCOUNT_ETA) out.eta = env.CC_ACCOUNT_ETA;
+  if (env.CC_ACCOUNT_ASCII === '1') out.ascii = true;
   return out;
 }
 

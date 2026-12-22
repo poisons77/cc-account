@@ -181,8 +181,8 @@ test('rotate picks the account switched away from longest ago', needsFileBackend
 });
 
 const publishRanking = (accounts, at = Math.floor(Date.now() / 1000)) => {
-  fs.mkdirSync(path.dirname(paths.paceState), { recursive: true });
-  fs.writeFileSync(paths.paceState, JSON.stringify({ phase: 'idle', ranking: { at, accounts } }));
+  fs.mkdirSync(path.dirname(paths.lineState), { recursive: true });
+  fs.writeFileSync(paths.lineState, JSON.stringify({ phase: 'idle', ranking: { at, accounts } }));
 };
 
 const threeSaved = () => {
@@ -192,7 +192,7 @@ const threeSaved = () => {
   }
 };
 
-test('rotate follows a fresh cc-pace ranking over the oldest snapshot', needsFileBackend, () => {
+test('rotate follows a fresh ranking over the oldest snapshot', needsFileBackend, () => {
   threeSaved();
   backdate('work', '2026-01-01T00:00:00.000Z');
   publishRanking([
@@ -202,7 +202,7 @@ test('rotate follows a fresh cc-pace ranking over the oldest snapshot', needsFil
   ]);
 
   // third is live, work is spent, so the best eligible other account wins.
-  assert.deepEqual(pickRotationTarget(paths), { name: 'personal', by: 'cc-pace' });
+  assert.deepEqual(pickRotationTarget(paths), { name: 'personal', by: 'ranking' });
 });
 
 test('a stale or missing ranking falls back to the oldest snapshot', needsFileBackend, () => {
@@ -215,11 +215,11 @@ test('a stale or missing ranking falls back to the oldest snapshot', needsFileBa
 
   assert.deepEqual(pickRotationTarget(paths), { name: 'work', by: 'oldest' });
 
-  fs.writeFileSync(paths.paceState, '{ torn');
+  fs.writeFileSync(paths.lineState, '{ torn');
   assert.deepEqual(pickRotationTarget(paths), { name: 'work', by: 'oldest' });
 });
 
-test('rotate refuses when cc-pace ranks no other account usable', needsFileBackend, () => {
+test('rotate refuses when the rotation ranks no other account usable', needsFileBackend, () => {
   threeSaved();
   publishRanking([
     { name: 'third', eligible: true, reason: null, room: 5, spare: 0 },
@@ -227,7 +227,7 @@ test('rotate refuses when cc-pace ranks no other account usable', needsFileBacke
     { name: 'personal', eligible: false, reason: 'spent', room: 0, spare: 2 },
   ]);
 
-  assert.throws(() => pickRotationTarget(paths), /ranks no other account as usable/);
+  assert.throws(() => pickRotationTarget(paths), /No other account is usable now/);
 });
 
 test('rotate refuses with nothing saved, and with only the active account saved', needsFileBackend, () => {
@@ -712,14 +712,14 @@ test('add is refused on macOS, where the login would reach the shared Keychain',
   assert.throws(() => addAccount(paths), /add is not available on macOS/);
 });
 
-const writePace = (config) => {
-  fs.mkdirSync(path.dirname(paths.paceConfig), { recursive: true });
-  fs.writeFileSync(paths.paceConfig, JSON.stringify(config));
+const writeRule = (config) => {
+  fs.mkdirSync(path.dirname(paths.lineConfig), { recursive: true });
+  fs.writeFileSync(paths.lineConfig, JSON.stringify(config));
 };
-const paceRule = { accounts: ['work'], buckets: { five_hour: 95 }, command: 'cc-account' };
+const peersRule = { accounts: ['work'], buckets: { five_hour: 95 }, command: 'cc-account' };
 
-test('a new account joins the cc-pace rotation, leaving the rest of its config alone', needsFileBackend, () => {
-  writePace({ segments: ['five_hour'], rotation: paceRule });
+test('a new account joins the rotation, leaving the rest of its config alone', needsFileBackend, () => {
+  writeRule({ segments: ['five_hour'], rotation: peersRule });
   process.env.FAKE_BROWSER_ACCOUNT = 'side@example.com';
 
   const added = addAccount(paths);
@@ -728,56 +728,56 @@ test('a new account joins the cc-pace rotation, leaving the rest of its config a
 
   assert.equal(added.rotation, 'joined');
   assert.equal(saved.rotation, 'joined');
-  assert.deepEqual(readJson(paths.paceConfig), {
+  assert.deepEqual(readJson(paths.lineConfig), {
     segments: ['five_hour'],
-    rotation: { ...paceRule, accounts: ['work', 'side', 'personal'] },
+    rotation: { ...peersRule, accounts: ['work', 'side', 'personal'] },
   });
 });
 
-test('re-saving an account leaves the cc-pace list as it is', needsFileBackend, () => {
-  writePace({ rotation: { ...paceRule, accounts: ['personal'] } });
+test('re-saving an account leaves the list as it is', needsFileBackend, () => {
+  writeRule({ rotation: { ...peersRule, accounts: ['personal'] } });
   login(paths, 'work@example.com');
   saveAccount(paths, 'work');
-  writePace({ rotation: { ...paceRule, accounts: ['personal'] } });
+  writeRule({ rotation: { ...peersRule, accounts: ['personal'] } });
 
   assert.equal(saveAccount(paths, 'work').rotation, null);
-  assert.deepEqual(readJson(paths.paceConfig).rotation.accounts, ['personal']);
+  assert.deepEqual(readJson(paths.lineConfig).rotation.accounts, ['personal']);
 });
 
-test('cc-pace is left alone with no config, or with a primary-and-fallback rule', needsFileBackend, () => {
+test('the settings are left alone with no config, or with a primary-and-fallback rule', needsFileBackend, () => {
   login(paths, 'work@example.com');
   assert.equal(saveAccount(paths, 'work').rotation, null);
-  assert.equal(fs.existsSync(paths.paceConfig), false);
+  assert.equal(fs.existsSync(paths.lineConfig), false);
 
   const reserve = { rotation: { primary: 'work', fallback: 'personal' } };
-  writePace(reserve);
+  writeRule(reserve);
   login(paths, 'personal@example.com');
   assert.equal(saveAccount(paths, 'personal').rotation, null);
-  assert.deepEqual(readJson(paths.paceConfig), reserve);
+  assert.deepEqual(readJson(paths.lineConfig), reserve);
 });
 
-test('a cc-pace config that cannot be read is reported, never written over', needsFileBackend, () => {
-  fs.mkdirSync(path.dirname(paths.paceConfig), { recursive: true });
-  fs.writeFileSync(paths.paceConfig, '{ "rotation": torn');
+test('a config that cannot be read is reported, never written over', needsFileBackend, () => {
+  fs.mkdirSync(path.dirname(paths.lineConfig), { recursive: true });
+  fs.writeFileSync(paths.lineConfig, '{ "rotation": torn');
   login(paths, 'work@example.com');
 
   assert.equal(saveAccount(paths, 'work').rotation, 'unreadable');
-  assert.equal(readFile(paths.paceConfig), '{ "rotation": torn');
+  assert.equal(readFile(paths.lineConfig), '{ "rotation": torn');
   assert.equal(findByEmail(paths, 'work@example.com'), 'work');
 });
 
-test('remove deletes the snapshot and takes it out of the cc-pace rotation', needsFileBackend, () => {
+test('remove deletes the snapshot and takes it out of the rotation', needsFileBackend, () => {
   login(paths, 'work@example.com');
   saveAccount(paths, 'work');
   login(paths, 'personal@example.com');
   saveAccount(paths, 'personal');
-  writePace({ rotation: { ...paceRule, accounts: ['work', 'personal'] } });
+  writeRule({ rotation: { ...peersRule, accounts: ['work', 'personal'] } });
 
   const result = removeAccount(paths, 'work');
 
   assert.deepEqual(result, { email: 'work@example.com', detached: [], rotation: 'left' });
   assert.equal(fs.existsSync(snapshotDir('work')), false);
-  assert.deepEqual(readJson(paths.paceConfig).rotation.accounts, ['personal']);
+  assert.deepEqual(readJson(paths.lineConfig).rotation.accounts, ['personal']);
 });
 
 test('remove refuses the live account and an unknown one', needsFileBackend, () => {

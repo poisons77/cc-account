@@ -8,7 +8,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 
 // Set for the chained command, so a chain that leads back here does not run itself forever.
-const GUARD = 'CC_PACE_CHAINED';
+const GUARD = 'CC_ACCOUNT_CHAINED';
 
 /**
  * Stops a command that outlived its timeout, with whatever it started. On Windows killing the shell

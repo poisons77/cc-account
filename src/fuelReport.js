@@ -1,7 +1,7 @@
 import { accountsWithExpiry } from './accounts.js';
 import { fuelPlan, pace, RESET_BAR } from './fuel.js';
 import { boostEnd, listOffers, WEEKLY_RESET } from './offers.js';
-import { readPaceConfig } from './paceRotation.js';
+import { readLineConfig } from './rotationConfig.js';
 import { readRotationState } from './rotationState.js';
 import { barOf, inRotation } from './settings.js';
 import { readUsage } from './usage.js';
@@ -37,7 +37,7 @@ function refusal(rotation, { name, expiresAt }, reading, now) {
  *   when it stands at a switching limit now.
  */
 export function fuelReport(paths, { model = null, now = Math.floor(Date.now() / 1000) } = {}) {
-  const rotation = readPaceConfig(paths, null)?.rotation;
+  const rotation = readLineConfig(paths, null)?.rotation;
   const live = readRotationState(paths);
   const readings = readUsage(paths);
   const offers = listOffers(paths, now);

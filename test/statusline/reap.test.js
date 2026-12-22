@@ -8,7 +8,7 @@ import { reapStuck, stampPath, REAP_EVERY_MS } from '../../src/statusline/reap.j
 const T0 = 1800000000000;
 
 function sandbox() {
-  return join(mkdtempSync(join(tmpdir(), 'cc-pace-reap-')), 'config.json');
+  return join(mkdtempSync(join(tmpdir(), 'cc-line-reap-')), 'config.json');
 }
 
 function counting() {

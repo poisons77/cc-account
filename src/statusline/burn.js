@@ -58,7 +58,7 @@ export function trimImplausible(series) {
   return start ? series.slice(start) : series;
 }
 
-/** The history lives beside the config file, so `CC_PACE_CONFIG` relocates both together. */
+/** The history lives beside the config file, so `CC_ACCOUNT_CONFIG` relocates both together. */
 export const historyPath = (configFile) => join(dirname(configFile), 'burn-history.json');
 
 export function readHistory(file) {

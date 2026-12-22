@@ -12,7 +12,7 @@ import {
 } from './credentials.js';
 import { readJsonIfPresent, readJsonOr, writeFileAtomic, writeJsonAtomic } from './jsonFile.js';
 import { withLockSync } from './lock.js';
-import { joinRotation, leaveRotation, paceRanking } from './paceRotation.js';
+import { joinRotation, leaveRotation, rotationRanking } from './rotationConfig.js';
 import { confinedTo } from './paths.js';
 import { updateRotationState } from './rotationState.js';
 
@@ -34,7 +34,7 @@ export const RESERVED_NAMES = [
 export const EXPIRY_WARNING_MS = 3 * 24 * 60 * 60 * 1000;
 
 /**
- * Inside this, a login is about to stop: alerts turn red, and cc-pace's rotation skips the account
+ * Inside this, a login is about to stop: alerts turn red, and the rotation skips the account
  * with the same fixed hour, as a switch into it would log out mid-turn.
  */
 export const EXPIRY_URGENT_MS = 60 * 60 * 1000;
@@ -183,7 +183,7 @@ export const expiringAccounts = (paths, activeEmail, now = Date.now()) =>
   accountsWithExpiry(paths, activeEmail).filter((account) => expiryLevel(account.expiresAt, now) !== null);
 
 /**
- * Which account to rotate to, and what chose it. cc-pace's ranking wins when it is fresh: it has
+ * Which account to rotate to, and what chose it. The rotation's ranking wins when it is fresh: it has
  * seen every account's usage and knows which logins still work. Without it, the oldest `savedAt`
  * wins - it is rewritten every time an account is switched away from, so the oldest one has had
  * the longest to recover its rate-limit window.
@@ -198,13 +198,13 @@ export function pickRotationTarget(paths) {
     throw new Error(`Only one account saved (${accounts[0].name}); nothing to rotate to.`);
   }
 
-  const ranked = paceRanking(paths);
+  const ranked = rotationRanking(paths);
   if (ranked) {
     const names = new Set(candidates.map((account) => account.name));
     const best = ranked.find((name) => names.has(name));
-    if (best) return { name: best, by: 'cc-pace' };
+    if (best) return { name: best, by: 'ranking' };
     throw new Error(
-      'cc-pace ranks no other account as usable now: each is over its limit or its login has ' +
+      'No other account is usable now: each is over its limit or its login has ' +
         'expired. Switch anyway with: cc-account use <name>',
     );
   }
@@ -261,8 +261,8 @@ function writeSnapshot(paths, name, { blob, oauthAccount, status }, { keepSavedA
 }
 
 /**
- * Update cc-pace's rotation list after the store changed. The store change has already happened,
- * so a cc-pace config that cannot be read is reported rather than thrown.
+ * Update the rotation's list after the store changed. The store change has already happened,
+ * so a config that cannot be read is reported rather than thrown.
  */
 function syncRotation(update, paths, name, changed) {
   try {
@@ -294,7 +294,7 @@ export function saveAccount(paths, name) {
 
 /**
  * Delete a snapshot, with its lane, take its connectors out of every session and take it out of
- * cc-pace's rotation. The live account is refused: its snapshot would come straight back on the
+ * the rotation. The live account is refused: its snapshot would come straight back on the
  * next switch away.
  */
 export function removeAccount(paths, name) {

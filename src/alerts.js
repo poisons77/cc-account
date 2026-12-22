@@ -2,7 +2,7 @@ import { expiringAccounts, expiryLevel } from './accounts.js';
 import { fuelReport } from './fuelReport.js';
 import { expiringLanes } from './lanes.js';
 import { WEEKLY_RESET } from './offers.js';
-import { holdOf, paceOutlook, paceQuestion } from './paceRotation.js';
+import { holdOf, rotationOutlook, rotationQuestion } from './rotationConfig.js';
 import { readRotationState } from './rotationState.js';
 import { sessionNotices } from './settings.js';
 
@@ -15,7 +15,7 @@ function dueOffers(paths, now) {
   try {
     accounts = fuelReport(paths, { now }).accounts;
   } catch {
-    // An unreadable cc-pace config is reported by the commands that need it, not every minute.
+    // An unreadable config is reported by the commands that need it, not every minute.
     return [];
   }
   return accounts.flatMap(({ name, week, full: weekFull, models, offers }) =>
@@ -33,14 +33,14 @@ function dueOffers(paths, now) {
 
 /**
  * Everything a session should be told, in one read cheap enough to repeat every minute: no
- * `claude` process is started, so the live account is the one last published to cc-pace.
+ * `claude` process is started, so the live account is the one last published.
  *
  * - `logins`: each login within three days of its end, with its `meta` and level (see `expiryLevel`);
  *   a lane's login is marked `lane: true`.
  * - `hold`: when no account can take work, which frees up first; null otherwise, and always null
- *   without cc-pace, which is the only one that knows usage.
- * - `forecast`: cc-pace's forecast for all accounts together, passed on as published, or null.
- * - `question`: what cc-pace's rotation stopped to ask (see `paceQuestion`), or null.
+ *   until the rotation has ranked the accounts, which it does as the status line renders.
+ * - `forecast`: the rotation's forecast for all accounts together, passed on as published, or null.
+ * - `question`: what the rotation stopped to ask (see `rotationQuestion`), or null.
  * - `offers`: each free reset to take now: in its last day, or with the account's week `full`. One
  *   that would give nothing back, its week or its model's limit still unused, is left out, and so
  *   is one whose week starts again by itself within a day.
@@ -48,7 +48,7 @@ function dueOffers(paths, now) {
  * - `notices`: whether sessions are told about `hold` at all.
  */
 export function alerts(paths, now = Date.now()) {
-  const outlook = paceOutlook(paths, Math.floor(now / 1000));
+  const outlook = rotationOutlook(paths, Math.floor(now / 1000));
   const live = readRotationState(paths);
   return {
     logins: [
@@ -63,7 +63,7 @@ export function alerts(paths, now = Date.now()) {
     hold: outlook && holdOf(outlook.accounts, Math.floor(now / 1000)),
     forecast: outlook?.forecast ?? null,
     offers: dueOffers(paths, Math.floor(now / 1000)),
-    question: paceQuestion(paths, live.active ?? null),
+    question: rotationQuestion(paths, live.active ?? null),
     moved: Math.floor(now / 1000) - (live.moved?.at ?? 0) <= MOVE_TOLD_SECS ? live.moved : null,
     notices: sessionNotices(paths),
   };

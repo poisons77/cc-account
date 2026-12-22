@@ -27,8 +27,8 @@ jobs:
           npm pack
           mkdir -p packtest
           tar -xzf cc-account-*.tgz -C packtest
-          CC_ACCOUNT_HOME="$PWD/packtest/empty-store" \
+          CC_ACCOUNT_HOME="$PWD/packtest/empty-store" CC_ACCOUNT_CONFIG="$PWD/packtest/none.json" \
             node packtest/package/bin/cc-account.js list | grep -q "No accounts saved"
-          CC_PACE_CONFIG="$PWD/packtest/none.json" \
+          CC_ACCOUNT_CONFIG="$PWD/packtest/none.json" \
             node packtest/package/bin/cc-account.js statusline --demo | grep -q "Week"
         shell: bash

@@ -56,7 +56,7 @@ test("the mix is each model's share of the spend, largest first", () => {
 });
 
 test('update reads the transcript and its subagents incrementally', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'cc-pace-mix-'));
+  const dir = mkdtempSync(join(tmpdir(), 'cc-line-mix-'));
   const configFile = join(dir, 'config.json');
   const main = join(dir, 's1.jsonl');
   mkdirSync(join(dir, 's1', 'subagents'), { recursive: true });
@@ -86,7 +86,7 @@ test('update reads the transcript and its subagents incrementally', () => {
 });
 
 test('update gives no opinion without a transcript', () => {
-  const configFile = join(mkdtempSync(join(tmpdir(), 'cc-pace-mix-')), 'config.json');
+  const configFile = join(mkdtempSync(join(tmpdir(), 'cc-line-mix-')), 'config.json');
   assert.deepEqual(update(configFile, { transcript_path: join(tmpdir(), 'missing.jsonl'), session_id: 'x' }), []);
   assert.equal(update(configFile, {}), null);
 });

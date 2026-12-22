@@ -95,7 +95,7 @@ test('check --hook tells the user, and tells Claude how to renew', needsFileBack
   assert.match(output.hookSpecificOutput.additionalContext, /renew <name>` \(for a lane, `node "[^"]+" lane <name>`\) with a 10-minute timeout/);
 });
 
-test('status shows what cc-pace last saved of each account, and whether rotation would use it', needsFileBackend, () => {
+test('status shows what the rotation last saved of each account, and whether rotation would use it', needsFileBackend, () => {
   login(box.paths, 'work@example.com', expiringIn(20 * DAY_MS));
   saveAccount(box.paths, 'work');
   login(box.paths, 'personal@example.com', expiringIn(20 * DAY_MS));
@@ -107,9 +107,9 @@ test('status shows what cc-pace last saved of each account, and whether rotation
   const now = Math.floor(Date.now() / 1000);
   const FUTURE = 4102444800; // Fri 1 Jan 2100 00:00 UTC
   const PAST = 1700000000; // Tue 14 Nov 2023 22:13 UTC
-  fs.mkdirSync(path.dirname(box.paths.paceState), { recursive: true });
+  fs.mkdirSync(path.dirname(box.paths.lineState), { recursive: true });
   fs.writeFileSync(
-    box.paths.paceState,
+    box.paths.lineState,
     JSON.stringify({
       seen: {
         work: { at: now - 3 * 3600, buckets: { five_hour: { used: 40.4, resets: PAST }, seven_day: { used: 97, resets: FUTURE } } },

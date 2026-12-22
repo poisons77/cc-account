@@ -26,6 +26,7 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { RESET_BAR } from '../fuel.js';
 import { resolvePaths } from '../paths.js';
 import { launchHidden } from './launch.js';
 import { computePace, WINDOW_SECS, windowSecs as windowLength } from './pace.js';
@@ -179,8 +180,7 @@ export function watchedBuckets(rule, account) {
 
 // An account with an unused free weekly reset is left only here. The reset gives the whole week back,
 // so what its own bar keeps would be thrown away; the last percent lets a session move on before a
-// turn is cut off. cc-account plans with the same number (`RESET_BAR`).
-const FREE_RESET_AT = 99;
+// turn is cut off.
 
 /** The rule with the weekly bar lifted for each account whose free reset has not ended by `now`. */
 function withFreeResets(rule, resets, now) {
@@ -190,7 +190,7 @@ function withFreeResets(rule, resets, now) {
   for (const [name] of lifted) {
     const own = watchedBuckets(rule, name).find((bucket) => bucket.key === 'seven_day');
     if (own)
-      perAccount[name] = { ...perAccount[name], seven_day: { at: Math.max(own.at, FREE_RESET_AT), lateAt: false } };
+      perAccount[name] = { ...perAccount[name], seven_day: { at: Math.max(own.at, RESET_BAR), lateAt: false } };
   }
   return { ...rule, perAccount };
 }

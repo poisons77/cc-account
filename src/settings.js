@@ -2,7 +2,7 @@ import fs from 'node:fs';
 
 import { listAccounts, setBrowser } from './accounts.js';
 import { readJsonOr, writeJsonAtomic } from './jsonFile.js';
-import { editRotation, readPaceConfig, withoutLimits } from './paceRotation.js';
+import { editRotation, readLineConfig, withoutLimits } from './rotationConfig.js';
 
 /**
  * Every setting `/cc-account config` shows, described once so the menu pane, `cc-account config`
@@ -10,7 +10,7 @@ import { editRotation, readPaceConfig, withoutLimits } from './paceRotation.js';
  * either a fixed set of options (a pick) or none (free text). Values are always strings: they
  * travel through a command line and a Select.
  *
- * Rotation settings live in cc-pace's config, which runs the rotation; the browser settings live
+ * Rotation settings live in the config the rotation reads; the browser settings live
  * in each account's `meta.json`, which `renew` and `add` read; the rest in `paths.settings`.
  */
 
@@ -32,14 +32,14 @@ const YES_NO = [
   { value: 'off', label: 'no' },
 ];
 
-// cc-pace's defaults, so the menu shows what the engine actually does when a key is absent.
+// The rotation's defaults, so the menu shows what the engine actually does when a key is absent.
 const DEFAULT_AT = 95;
 const DEFAULT_GRACE = 60;
 const DEFAULT_LATE_WITHIN = 36 * HOUR;
 
 /**
  * Every watched window as `{ key: { at, lateAt?, lateWithinSecs? } }`, from any of the shapes
- * cc-pace accepts: `bucket`, a `buckets` list, or a `buckets` object of numbers or objects.
+ * the rotation accepts: `bucket`, a `buckets` list, or a `buckets` object of numbers or objects.
  */
 function windowsOf(rotation) {
   const at = typeof rotation?.at === 'number' ? rotation.at : DEFAULT_AT;
@@ -56,17 +56,17 @@ function windowsOf(rotation) {
   return { [rotation?.bucket ?? 'five_hour']: { at } };
 }
 
-/** A window's bars in cc-pace's shape: a plain number when `at` is all there is. */
+/** A window's bars in the config's shape: a plain number when `at` is all there is. */
 const compact = (spec) => (Object.keys(spec).length === 1 && 'at' in spec ? spec.at : spec);
 
-/** Write windows back in cc-pace's object shape, a plain number wherever nothing else is set. */
+/** Write windows back in the config's object shape, a plain number wherever nothing else is set. */
 function withWindows(rotation, windows) {
   const { bucket, at, ...rest } = rotation;
   const buckets = Object.fromEntries(Object.entries(windows).map(([key, spec]) => [key, compact(spec)]));
   return { ...rest, buckets };
 }
 
-/** One account's own bars from cc-pace's `perAccount`, as `{ key: { at?, lateAt?, lateWithinSecs? } }`. */
+/** One account's own bars from `perAccount`, as `{ key: { at?, lateAt?, lateWithinSecs? } }`. */
 function overridesOf(rotation, name) {
   const own = rotation?.perAccount?.[name];
   if (!own || typeof own !== 'object') return {};
@@ -138,7 +138,7 @@ function withMode(rotation, mode, names) {
   if (mode === 'peers') {
     return { ...rest, accounts: Array.isArray(rest.accounts) && rest.accounts.length > 1 ? rest.accounts : names };
   }
-  // cc-pace reads an `accounts` list first, so primary-and-fallback needs it gone.
+  // The rotation reads an `accounts` list first, so primary-and-fallback needs it gone.
   const { accounts, ...pair } = rest;
   return { ...pair, primary: pair.primary ?? names[0], fallback: pair.fallback ?? names[1] };
 }
@@ -203,7 +203,7 @@ function accountLimits(rotation, windows, name) {
           delete spec.lateWithinSecs;
         } else if (value !== SAME) {
           spec.lateAt = Number(value);
-          // cc-pace needs both halves; with no shared window to take, the account gets its own.
+          // The rotation needs both halves; with no shared window to take, the account gets its own.
           if (sharedWeekly.lateWithinSecs === undefined) spec.lateWithinSecs ??= DEFAULT_LATE_WITHIN;
         }
       }),
@@ -270,7 +270,7 @@ function rotationSettings(rotation, names) {
         delete spec.lateWithinSecs;
       } else {
         spec[field] = Number(value);
-        // cc-pace needs both halves: a later bar with no window to apply it in describes nothing.
+        // The rotation needs both halves: a later bar with no window to apply it in describes nothing.
         spec.lateWithinSecs ??= DEFAULT_LATE_WITHIN;
         spec.lateAt ??= 99;
       }
@@ -472,7 +472,7 @@ function ownSettings(paths) {
 }
 
 function allSettings(paths) {
-  const rotation = readPaceConfig(paths, null)?.rotation;
+  const rotation = readLineConfig(paths, null)?.rotation;
   return [...rotationSettings(rotation, saved(paths)), ...ownSettings(paths), ...browserSettings(paths)];
 }
 

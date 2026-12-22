@@ -5,7 +5,7 @@ import { afterEach, beforeEach, test } from 'node:test';
 
 import { EXPIRY_URGENT_MS, EXPIRY_WARNING_MS, expiryLevel } from '../src/accounts.js';
 import { alerts } from '../src/alerts.js';
-import { holdOf, RANKING_MAX_AGE_SECS } from '../src/paceRotation.js';
+import { holdOf, RANKING_MAX_AGE_SECS } from '../src/rotationConfig.js';
 import { updateRotationState } from '../src/rotationState.js';
 import { applySetting } from '../src/settings.js';
 import { sandbox } from './helpers.js';
@@ -25,9 +25,9 @@ afterEach(() => {
 const NOW = 1_800_000_000;
 const spent = (name, freeAt) => ({ name, eligible: false, reason: 'spent', room: 0, spare: 0, freeAt });
 
-const publishPace = (state) => {
-  fs.mkdirSync(path.dirname(paths.paceState), { recursive: true });
-  fs.writeFileSync(paths.paceState, JSON.stringify(state));
+const publishEngine = (state) => {
+  fs.mkdirSync(path.dirname(paths.lineState), { recursive: true });
+  fs.writeFileSync(paths.lineState, JSON.stringify(state));
 };
 
 test('a login is a warning inside three days, urgent inside its last hour, then expired', () => {
@@ -65,13 +65,13 @@ test('work holds only when no account is eligible, and names the first to free u
   assert.deepEqual(hold, { next: { name: 'personal', at: NOW + 3600 }, renew: ['third'] });
 });
 
-test('a spent window whose reset has passed is free now, before cc-pace re-ranks it', () => {
+test('a spent window whose reset has passed is free now, before the engine re-ranks it', () => {
   assert.equal(holdOf([spent('work', NOW - 1), spent('personal', NOW + 3600)], NOW), null);
 });
 
-test('alerts pass on cc-pace\'s hold and forecast while they are fresh, and drop them once stale', () => {
+test('alerts pass on the rotation\'s hold and forecast while they are fresh, and drop them once stale', () => {
   const forecast = { at: NOW, burn: 3.5, sustainable: 2, runsOutAt: NOW + 3600, resumesAt: NOW + 7200, accounts: [] };
-  publishPace({ ranking: { at: NOW, accounts: [spent('work', NOW + 600), spent('personal', NOW + 900)] }, forecast });
+  publishEngine({ ranking: { at: NOW, accounts: [spent('work', NOW + 600), spent('personal', NOW + 900)] }, forecast });
 
   const fresh = alerts(paths, NOW * 1000);
   assert.deepEqual(fresh.hold, { next: { name: 'work', at: NOW + 600 }, renew: [] });
@@ -83,17 +83,17 @@ test('alerts pass on cc-pace\'s hold and forecast while they are fresh, and drop
   assert.equal(stale.forecast, null);
 });
 
-test('without cc-pace there is no hold and no forecast, only logins', () => {
+test('without a ranking there is no hold and no forecast, only logins', () => {
   assert.deepEqual(alerts(paths), { logins: [], hold: null, forecast: null, offers: [], question: null, moved: null, notices: true });
 });
 
-test('a question cc-pace stopped on is passed on only while the account it was asked on is live', () => {
+test('a question the rotation stopped on is passed on only while the account it was asked on is live', () => {
   const ask = { reason: 'spent', on: 'work', name: 'work', used: 99, at: NOW };
-  publishPace({ ask });
+  publishEngine({ ask });
   updateRotationState(paths, { active: 'work' });
   assert.deepEqual(alerts(paths, NOW * 1000).question, ask);
 
-  // Switched by hand: that is the answer, and the question is gone even before cc-pace renders again.
+  // Switched by hand: that is the answer, and the question is gone even before the line renders again.
   updateRotationState(paths, { active: 'personal' });
   assert.equal(alerts(paths, NOW * 1000).question, null);
 });

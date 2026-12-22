@@ -85,7 +85,7 @@ test('a climb seen across hours is split by the time spent in each', () => {
 });
 
 test('work hours are read from the prompt history incrementally, timestamps only', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'cc-pace-history-'));
+  const dir = mkdtempSync(join(tmpdir(), 'cc-line-history-'));
   const file = join(dir, 'history.jsonl');
   const line = (t, text) => `${JSON.stringify({ display: text, timestamp: t * 1000, project: 'x' })}\n`;
   writeFileSync(file, line(NOW - 3 * HOUR, 'a') + line(NOW - 3 * HOUR + 60, '"timestamp":1') + line(NOW - HOUR, 'b'));

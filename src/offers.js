@@ -28,7 +28,7 @@ export const listOffers = (paths, now = unixNow()) =>
 export const boostEnd = (offers) => offers.filter(({ kind }) => BOOST.test(kind)).reduce((end, { until }) => Math.max(end, until), 0) || null;
 
 /**
- * Tell cc-pace which accounts have a free weekly reset, and until when: it uses such an account past
+ * Tell the rotation which accounts have a free weekly reset, and until when: it uses such an account past
  * its switching limit. Writes only when something changed.
  */
 export function publishResets(paths, now = unixNow()) {

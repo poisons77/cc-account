@@ -7,7 +7,7 @@ import { dirname, join } from 'node:path';
 import { decide, display, readForecast, watchedBuckets, runRotation } from '../../src/statusline/rotation.js';
 
 // The engine reads Claude Code's prompt history for the work pattern; never this machine's.
-process.env.CLAUDE_CONFIG_DIR = mkdtempSync(join(tmpdir(), 'cc-pace-claude-'));
+process.env.CLAUDE_CONFIG_DIR = mkdtempSync(join(tmpdir(), 'cc-line-claude-'));
 
 const NOW = 1_000_000;
 const H5 = NOW + 3600;
@@ -89,7 +89,7 @@ test('status text avoids glyphs missing from common terminal fonts', () => {
 });
 
 test('a full cycle repeats, so no state is spent after one rotation', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'cc-pace-rot-'));
+  const dir = mkdtempSync(join(tmpdir(), 'cc-line-rot-'));
   const configFile = join(dir, 'config.json');
   const store = join(dir, 'store');
   const log = join(dir, 'calls.log');
@@ -209,7 +209,7 @@ test('each peer is fled and ranked against its own bars', () => {
 });
 
 test('a switch too recent to be described by the payload decides nothing', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'cc-pace-settle-'));
+  const dir = mkdtempSync(join(tmpdir(), 'cc-line-settle-'));
   const configFile = join(dir, 'config.json');
   const store = join(dir, 'store');
   const log = join(dir, 'calls.log');
@@ -234,7 +234,7 @@ test('a switch too recent to be described by the payload decides nothing', () =>
 });
 
 test('a state file caught mid-write is left alone, never replaced by a fresh one', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'cc-pace-torn-'));
+  const dir = mkdtempSync(join(tmpdir(), 'cc-line-torn-'));
   const configFile = join(dir, 'config.json');
   const store = join(dir, 'store');
   const stateFile = join(dir, 'rotation-state.json');
@@ -263,7 +263,7 @@ test('a state file caught mid-write is left alone, never replaced by a fresh one
 });
 
 test('standing on the primary answers a pending return', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'cc-pace-clear-'));
+  const dir = mkdtempSync(join(tmpdir(), 'cc-line-clear-'));
   const configFile = join(dir, 'config.json');
   const store = join(dir, 'store');
   const stateFile = join(dir, 'rotation-state.json');
@@ -332,7 +332,7 @@ test('the peer with the most room is chosen', () => {
 });
 
 test('the ledger records the active account and never a settling payload', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'cc-pace-seen-'));
+  const dir = mkdtempSync(join(tmpdir(), 'cc-line-seen-'));
   const configFile = join(dir, 'config.json');
   const stateFile = join(dir, 'rotation-state.json');
   const store = join(dir, 'store');
@@ -360,7 +360,7 @@ test('nowhere free to go is stated, not counted down to a switch', () => {
 });
 
 test('a switch that never lands is recorded as failed, not as done', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'cc-pace-fail-'));
+  const dir = mkdtempSync(join(tmpdir(), 'cc-line-fail-'));
   const configFile = join(dir, 'config.json');
   const stateFile = join(dir, 'rotation-state.json');
   const store = join(dir, 'store');
@@ -382,7 +382,7 @@ test('a switch that never lands is recorded as failed, not as done', async () =>
 });
 
 test('a target that did not answer is left alone before it is tried again', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'cc-pace-retry-'));
+  const dir = mkdtempSync(join(tmpdir(), 'cc-line-retry-'));
   const configFile = join(dir, 'config.json');
   const store = join(dir, 'store');
   const log = join(dir, 'calls.log');
@@ -407,7 +407,7 @@ test('a target that did not answer is left alone before it is tried again', asyn
 });
 
 test('every decision that changed something leaves a line to read afterwards', async () => {
-  const dir = mkdtempSync(join(tmpdir(), 'cc-pace-log-'));
+  const dir = mkdtempSync(join(tmpdir(), 'cc-line-log-'));
   const configFile = join(dir, 'config.json');
   const store = join(dir, 'store');
   const stateFile = join(store, 'rotation-state.json');
@@ -485,7 +485,7 @@ test('peers are drained in the order their weekly reset would waste quota', () =
 });
 
 test('the ranking is published for cc-account, best first, and kept through a switch', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'cc-pace-rank-'));
+  const dir = mkdtempSync(join(tmpdir(), 'cc-line-rank-'));
   const configFile = join(dir, 'config.json');
   const stateFile = join(dir, 'rotation-state.json');
   const store = join(dir, 'store');
@@ -525,7 +525,7 @@ test('the ranking is published for cc-account, best first, and kept through a sw
 });
 
 test("a session idle since a switch, still holding another account's numbers, is not taken as the active one's", () => {
-  const dir = mkdtempSync(join(tmpdir(), 'cc-pace-foreign-'));
+  const dir = mkdtempSync(join(tmpdir(), 'cc-line-foreign-'));
   const configFile = join(dir, 'config.json');
   const stateFile = join(dir, 'rotation-state.json');
   const store = join(dir, 'store');
@@ -555,7 +555,7 @@ test("a session idle since a switch, still holding another account's numbers, is
 });
 
 test("only a session's new reply moves a saved window, up or down; a repeat never does", () => {
-  const dir = mkdtempSync(join(tmpdir(), 'cc-pace-climb-'));
+  const dir = mkdtempSync(join(tmpdir(), 'cc-line-climb-'));
   const configFile = join(dir, 'config.json');
   const stateFile = join(dir, 'rotation-state.json');
   const store = join(dir, 'store');
@@ -591,7 +591,7 @@ test("only a session's new reply moves a saved window, up or down; a repeat neve
 });
 
 test('a reply landed while a switch settles is read after it, and a reset week replaces the saved one', () => {
-  const home = engineHome('cc-pace-reset-');
+  const home = engineHome('cc-line-reset-');
   const old = NOW + 2 * 86400;
   const seen = {
     A: { at: NOW - 86400, buckets: { seven_day: { used: 100, resets: old } } },
@@ -623,7 +623,7 @@ test('a reply landed while a switch settles is read after it, and a reset week r
 });
 
 test("a session's new reply from another account is filed under that account, down as well as up", () => {
-  const home = engineHome('cc-pace-elsewhere-');
+  const home = engineHome('cc-line-elsewhere-');
   const bWeek = NOW + 2 * 86400;
   const seen = {
     A: { at: NOW - 600, buckets: { seven_day: { used: 13, resets: NOW + 4 * 86400 } } },
@@ -643,7 +643,7 @@ test("a session's new reply from another account is filed under that account, do
 });
 
 test("an idle session repeating another account's old, higher number is never filed under the active one", () => {
-  const home = engineHome('cc-pace-idle-other-');
+  const home = engineHome('cc-line-idle-other-');
   const aWeek = NOW + 2 * 86400;
   const bWeek = NOW + 4 * 86400;
   const seen = {
@@ -667,7 +667,7 @@ test("an idle session repeating another account's old, higher number is never fi
 });
 
 test('a turn stopped on a limit files the active account at 100% of that window and moves on', () => {
-  const home = engineHome('cc-pace-stop-');
+  const home = engineHome('cc-line-stop-');
   home.publish('A', NOW - 3600);
   const resets = NOW + 2 * 86400;
   const seen = {
@@ -698,7 +698,7 @@ test('a turn stopped on a limit files the active account at 100% of that window 
 });
 
 test("a reply written before the switch is the account before it, even in a window nobody's saved", () => {
-  const home = engineHome('cc-pace-predates-');
+  const home = engineHome('cc-line-predates-');
   const aWeek = NOW + 5 * 86400;
   // B's saved week has rolled over, so its new week is in no one's saved window.
   const seen = {
@@ -725,7 +725,7 @@ test("a reply written before the switch is the account before it, even in a wind
 });
 
 test('an account with a free weekly reset is used past its bar, until the reset is gone', () => {
-  const home = engineHome('cc-pace-reset-', {
+  const home = engineHome('cc-line-reset-', {
     perAccount: { A: { seven_day: 80 }, B: { seven_day: 80 } },
     buckets: { seven_day: 95, five_hour: 90 },
   });
@@ -740,10 +740,10 @@ test('an account with a free weekly reset is used past its bar, until the reset 
   assert.equal(runRotation(use(90), home.rule, home.configFile, NOW), null, 'past 80, but a reset waits');
   assert.equal(runRotation(use(99), home.rule, home.configFile, NOW + 60), 'to-peer', 'the last percent stays');
 
-  const other = engineHome('cc-pace-reset-h5-', home.rule);
+  const other = engineHome('cc-line-reset-h5-', home.rule);
   assert.equal(runRotation(use(90, 91), other.rule, other.configFile, NOW), 'to-peer', 'the 5-hour bar is not lifted');
 
-  const ended = engineHome('cc-pace-reset-ended-', home.rule);
+  const ended = engineHome('cc-line-reset-ended-', home.rule);
   publish({ A: NOW - 1 });
   assert.equal(runRotation(use(90), ended.rule, ended.configFile, NOW), 'to-peer', 'the reset has ended');
 });
@@ -775,7 +775,7 @@ function engineHome(prefix, extra = {}) {
 }
 
 test('an account already spent on landing stops rotation and asks, until a person picks', () => {
-  const home = engineHome('cc-pace-ask-spent-');
+  const home = engineHome('cc-line-ask-spent-');
   // The switch to B has just landed, and the first trusted reading of B is over its bar.
   writeFileSync(
     home.stateFile,
@@ -803,7 +803,7 @@ test('an account already spent on landing stops rotation and asks, until a perso
 });
 
 test('an account landed on with room is checked once and rotation carries on', () => {
-  const home = engineHome('cc-pace-ask-fine-');
+  const home = engineHome('cc-line-ask-fine-');
   // Left A at 96%; B has never been read.
   const seen = { A: { at: NOW - 600, buckets: { seven_day: { used: 96, resets: NOW + 86400 } } } };
   writeFileSync(
@@ -827,7 +827,7 @@ test('an account landed on with room is checked once and rotation carries on', (
 });
 
 test('with askIfUnreadSecs, a target read too long ago, or never, is asked about instead of switched into', () => {
-  const home = engineHome('cc-pace-ask-unread-', { askIfUnreadSecs: 86400 });
+  const home = engineHome('cc-line-ask-unread-', { askIfUnreadSecs: 86400 });
   home.publish('A');
   const seen = {
     B: { at: NOW - 3 * 86400, buckets: { seven_day: { used: 50, resets: NOW + 3 * 86400 } } },
@@ -845,14 +845,14 @@ test('with askIfUnreadSecs, a target read too long ago, or never, is asked about
   assert.equal(runRotation(spent, home.rule, home.configFile, NOW), 'to-peer');
 
   // Never read at all is the oldest reading there is.
-  const never = engineHome('cc-pace-ask-never-', { accounts: ['A', 'B'], askIfUnreadSecs: 86400 });
+  const never = engineHome('cc-line-ask-never-', { accounts: ['A', 'B'], askIfUnreadSecs: 86400 });
   never.publish('A');
   assert.equal(runRotation(spent, never.rule, never.configFile, NOW), null);
   assert.equal(never.state().display, '! B never read · switch?');
 });
 
 test('a spent account says when it frees: the latest reset among the windows holding it', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'cc-pace-free-'));
+  const dir = mkdtempSync(join(tmpdir(), 'cc-line-free-'));
   const configFile = join(dir, 'config.json');
   const stateFile = join(dir, 'rotation-state.json');
   const store = join(dir, 'store');
@@ -886,7 +886,7 @@ test('a spent account says when it frees: the latest reset among the windows hol
 });
 
 test('the forecast is published beside the ranking, without a login about to stop', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'cc-pace-forecast-'));
+  const dir = mkdtempSync(join(tmpdir(), 'cc-line-forecast-'));
   const configFile = join(dir, 'config.json');
   const stateFile = join(dir, 'rotation-state.json');
   const store = join(dir, 'store');
@@ -915,7 +915,7 @@ test('the forecast is published beside the ranking, without a login about to sto
 });
 
 test('a burn that hits the wall before the next render forces the switch early', () => {
-  const dir = mkdtempSync(join(tmpdir(), 'cc-pace-ahead-'));
+  const dir = mkdtempSync(join(tmpdir(), 'cc-line-ahead-'));
   const configFile = join(dir, 'config.json');
   const store = join(dir, 'store');
   mkdirSync(store, { recursive: true });

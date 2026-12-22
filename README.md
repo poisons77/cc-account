@@ -125,8 +125,7 @@ The plugin, from inside Claude Code:
 The plugin updates when a release raises its version. To have Claude Code fetch new releases at
 startup, turn on auto-update for the marketplace under `/plugin` > Marketplaces > cc-account.
 
-With both installed, update both. With cc-pace, update it too: `npm install -g
-claude-code-pace@latest`. [`CHANGELOG.md`](CHANGELOG.md) names the cc-pace version a release needs.
+With both installed, update both. [`CHANGELOG.md`](CHANGELOG.md) lists what each version changes.
 
 ## Use
 
@@ -282,7 +281,7 @@ The pace that wastes nothing:
 The first pace is the slowest one that loses nothing, the second the fastest one that never runs dry.
 The paces after it cover the weeks still to start, two weeks ahead at most.
 The reading comes from Anthropic, so it holds every use of the account: headless runs, other machines
-and claude.ai included, with or without cc-pace. An account other than the live one is read through
+and claude.ai included, with or without the status line. An account other than the live one is read through
 its lane: `cc-account lane <name>`. The switching limits of `config` are respected.
 
 Free resets and boosts show only on claude.ai, under Settings > Usage, so note them once:
@@ -338,10 +337,10 @@ resume it with `claude -p --resume <id> --allow-account-switch`.
 | `save [name]` | Snapshot the logged-in account. Name defaults to the email local part. |
 | `remove <name>` | Delete a snapshot. The live account cannot be removed. |
 | `use <name>` | Switch. Re-snapshots the outgoing account first. |
-| `rotate` | Switch to the account cc-pace ranks best; without cc-pace, to the one switched away from longest ago. |
-| `list` | Show snapshots and when each login expires; `*` marks the active one. With cc-pace, also each account's use and the forecast for all of them. |
+| `rotate` | Switch to the account the rotation ranks best; without a ranking, to the one switched away from longest ago. |
+| `list` | Show snapshots and when each login expires; `*` marks the active one. With the status line, also each account's use and the forecast for all of them. |
 | `current` | Show who is logged in now, and re-publish it after a manual `/login`. |
-| `status` | With cc-pace, each account's last saved use, when each window resets, how long ago it was read, and whether rotation would switch into it; `*` marks the active one. |
+| `status` | With the status line, each account's last saved use, when each window resets, how long ago it was read, and whether rotation would switch into it; `*` marks the active one. |
 | `fuel [model]` | How much to use now and with which account, so nothing is lost before the weeks and the free resets end. With a model that has a limit of its own, such as `fable`, the plan is for that model. |
 | `offer` | List the free resets and boosts noted. `offer add <name\|all> <weekly-reset\|fable-reset\|2x> <yyyy-mm-dd> [hh:mm]` notes one, `offer remove <name\|all> <kind>` takes one out. |
 | `mcp` | Answer other programs over MCP: how much to use, which account to work on, what they used. The program that asks starts it. |
@@ -373,25 +372,23 @@ how long the accounts together last, the size of the conversation, and git. It n
 { "statusLine": { "type": "command", "command": "cc-account statusline", "refreshInterval": 60 } }
 ```
 
-It is cc-pace's status line and reads the same `~/.config/cc-pace/config.json`, so set one of the two, not
-both. `cc-account statusline --help` explains each part. Without a status line, `fuel`, the alerts and
+Its settings are in `~/.config/cc-account/config.json`, which needs no file to start with. `cc-account
+statusline --help` explains each part. Without a status line, `fuel`, the alerts and
 automatic switching work all the same.
 
-## With cc-pace
+**Coming from [cc-pace](https://github.com/poisons77/cc-pace)?** This is the same line and the same rotation, in
+one install. Its settings and history are copied once, the first time cc-account runs, and its own files
+stay as they are. Set `cc-account statusline` as the status line, then remove cc-pace: from then on
+`/cc-account config` changes cc-account's settings only.
 
-cc-account and [cc-pace](https://github.com/poisons77/cc-pace) are two separate tools, each
-complete on its own. Installed together, they become one: **cc-pace shows usage as you work and
-reacts at once; cc-account switches, plans and keeps logins alive.**
+## Rotation
 
-| | Alone | Together |
-|---|---|---|
-| cc-account | Saves, switches, renews and adds accounts; warns before a login ends; `rotate` picks the account switched away from longest ago. | `rotate` follows cc-pace's ranking; `list` adds each account's use and the forecast for all of them; `status` shows each account's last reading; every session hears when all accounts run out, when work can resume, and when rotation stops to ask. |
-| cc-pace | Shows usage, pace and burn in the status line. | Switches at the very render that reaches the limit, skips any login in its last hour, and forecasts whether the quota of all accounts lasts until the resets. |
+Set it in `/cc-account config`: which accounts take turns, and how full each may get. With the status line
+the switch comes at the very render that reaches the limit; without it, within about five minutes (see
+[Automatic switching](#automatic-switching)).
 
-Each holds what the other does not. The rate-limit windows arrive in the Claude Code status line
-payload at every render, which is cc-pace's input - and that payload carries no account identity, which
-cc-account publishes on every switch, with the date each login ends. `fuel` reads usage from Anthropic
-on its own and needs no cc-pace.
+The status line also measures how fast you work, so `rotate` picks the best account, `status` shows each
+account's last reading, and `list` adds a forecast for all of them:
 
 ```
 * work      me@company.com  [max]  weekly 8%, resets Sun 8 Nov 07:00  login expires in 7d
@@ -410,29 +407,13 @@ session shows the question in red until you pick an account with `/cc-account <n
 config` can also make it ask before switching into an account whose last reading is too old to
 trust.
 
-Install cc-pace, then connect them at one of two depths.
-
-**One command at a threshold.** cc-pace runs any command once per window when a bucket crosses a
-percentage, in `~/.config/cc-pace/config.json`:
-
-```json
-{
-  "onThreshold": { "bucket": "five_hour", "at": 95, "run": "cc-account rotate" }
-}
-```
-
-`rotate` picks the account switched away from longest ago, or the one the rotation engine below
-ranks best while it runs, so no account names appear in the config.
-
-**The rotation engine.** Watches several windows, picks a target on what it knows of each account,
-and reports the outcome in the status line:
+The same settings in `~/.config/cc-account/config.json`:
 
 ```json
 {
   "rotation": {
     "accounts": ["work", "personal"],
-    "buckets": { "five_hour": 95, "seven_day": { "at": 95, "lateAt": 99, "lateWithinSecs": 129600 } },
-    "command": "cc-account"
+    "buckets": { "five_hour": 95, "seven_day": { "at": 95, "lateAt": 99, "lateWithinSecs": 129600 } }
   }
 }
 ```
@@ -443,12 +424,11 @@ Session: 2% (5h0m)   | Weekly: 61% (4d2h)  | ✓ on personal
 ```
 
 `add`, `save` and `remove` keep that `accounts` list in step: a new account joins it and a removed
-one leaves it, and nothing else in the file changes. cc-account finds the file where cc-pace does,
-through `CC_PACE_CONFIG` or `XDG_CONFIG_HOME`.
+one leaves it, and nothing else in the file changes. `XDG_CONFIG_HOME` moves the folder, and
+`CC_ACCOUNT_CONFIG` names another file.
 
 Name `primary` and `fallback` instead of `accounts` for a reserve you return to rather than peers
-you rotate between. cc-account leaves that shape alone. Both shapes call `cc-account use <name>`, so
-the snapshots must exist first.
+you rotate between. The snapshots must exist first.
 
 Setup, the identity file this publishes, and the limits: [`docs/rotation.md`](docs/rotation.md).
 
@@ -477,6 +457,9 @@ Setup, the identity file this publishes, and the limits: [`docs/rotation.md`](do
   usage.json             last reading of each account, for `fuel`
   offers.json            free resets and boosts you noted
   leases.json            which program works on which account, over MCP
+~/.config/cc-account/
+  config.json            the status line's and the rotation's settings
+  ...                    the readings and history the status line keeps
 ```
 
 `meta.json` is the index: the active account is the one whose email matches

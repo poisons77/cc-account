@@ -35,6 +35,6 @@ export function palette(enabled) {
 export function colorEnabled({ noColorFlag = false, env = process.env } = {}) {
   if (noColorFlag) return false;
   if (env.NO_COLOR !== undefined && env.NO_COLOR !== '') return false;
-  if (env.CC_PACE_COLOR === '0') return false;
+  if (env.CC_ACCOUNT_COLOR === '0') return false;
   return true;
 }
