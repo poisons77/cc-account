@@ -1,8 +1,13 @@
 # cc-account
 
-Switch the active Claude Code account in one command, and keep working when one hits its usage
-limit. No browser, no magic link, no re-authorization - until a login expires, and then one command
-signs that account in again. Zero dependencies; install from npm or as a Claude Code plugin.
+Keep your own separate Claude Code accounts, such as work and personal, on one computer, and switch
+between them in one command, or automatically when you turn that on. No browser, no magic link, no
+re-authorization - until a login expires, and then one command signs that account in again. Zero
+dependencies; install from npm or as a Claude Code plugin.
+
+It is for accounts that are all yours: logins stay on your computer and go only to Anthropic. It is not
+made by Anthropic or affiliated with it, and
+[Anthropic's terms](https://code.claude.com/docs/en/legal-and-compliance) apply to each account you use.
 
 ![cc-account use work: the outgoing account is saved, then the terminal reports it is now on work,
 me@company.com, on a max plan](docs/images/switch.svg)

@@ -36,7 +36,7 @@ test("the pool runs dry when the burn outruns every account's refill, and resume
   // A real reading: 3.56x against three accounts. One has 1% left until its reset in 12 h, one
   // 92% until 164 h, one never observed. Soonest reset drains first; refills come back at 100%.
   const accounts = [
-    { name: 'cinzia', used: 99, resets: NOW + 12 * HOUR },
+    { name: 'work', used: 99, resets: NOW + 12 * HOUR },
     { name: 'nico', used: 8, resets: NOW + 164 * HOUR },
     { name: 'poisons', used: null, resets: null },
   ];
@@ -68,9 +68,9 @@ test('the ledger counts climbs on one account and window, and nothing across a s
   assert.equal(ledger.hours[H], 2);
   assert.equal(recordUsage(ledger, 'nico', week(11), NOW + 1900), ledger, 'a stale lower reading changes nothing');
 
-  ledger = recordUsage(ledger, 'cinzia', week(98, NOW + DAY), NOW + 2000);
+  ledger = recordUsage(ledger, 'work', week(98, NOW + DAY), NOW + 2000);
   assert.equal(ledger.hours[H], 2, 'a new account is a new baseline, not a 86% burn');
-  ledger = recordUsage(ledger, 'cinzia', week(99, NOW + DAY), NOW + 2100);
+  ledger = recordUsage(ledger, 'work', week(99, NOW + DAY), NOW + 2100);
   assert.equal(ledger.hours[H], 3);
 
   ledger = recordUsage(ledger, 'nico', week(12), NOW + 2200);

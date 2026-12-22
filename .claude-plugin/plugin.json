@@ -1,7 +1,7 @@
 {
   "name": "cc-account",
-  "description": "Switch Claude Code accounts with one command and keep working when one hits its usage limit. Warns before a login expires and renews it; rotates by itself with cc-pace.",
-  "version": "0.13.0",
+  "description": "Keep separate Claude Code accounts, such as work and personal, and switch between them with one command, or automatically. Warns before a login expires and renews it.",
+  "version": "0.14.0",
   "author": {
     "name": "Giovanni Sasso",
     "email": "gsasso.dev@gmail.com"
@@ -12,8 +12,6 @@
   "keywords": [
     "account-switcher",
     "multi-account",
-    "usage-limit",
-    "rate-limit",
     "login",
     "cc-pace"
   ]
