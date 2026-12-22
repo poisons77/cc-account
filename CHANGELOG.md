@@ -8,8 +8,8 @@ carries the same version: `/plugin update cc-account` to get it.
 
 **Added**
 
-- `fuel` and `status` show the Codex account of this computer too: how full each of its limits is, when they reset, its
-  free resets, and the pace that lasts. Codex's own program is asked; its login is never opened.
+- `fuel` and `status` show the Codex and Antigravity accounts of this computer too: how full each limit is, when it
+  resets, the pace that lasts, and the free resets of Codex. Each agent's own program is asked; its login is never opened.
 
 ## 0.16.0 - 2026-12-22
 

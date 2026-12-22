@@ -52,9 +52,11 @@ export function resolvePaths(
     lineConfig,
     // Which account comes next and how long all of them last, judged after each reading.
     outlook: path.join(store, 'outlook.json'),
-    // Where Codex keeps its own files, and how full its account was when its program last said so.
+    // Where the other agents keep their own files; tests point Antigravity's, which has no setting, elsewhere.
     codexHome: env.CODEX_HOME ?? path.join(home, '.codex'),
-    codex: path.join(store, 'codex.json'),
+    antigravity: env.CC_ACCOUNT_ANTIGRAVITY ?? path.join(home, '.gemini', 'antigravity-cli'),
+    // How full their accounts were when their programs last said so.
+    agents: path.join(store, 'agents.json'),
     // What the status line read of each account, beside its settings.
     lineState: path.join(path.dirname(lineConfig), 'rotation-state.json'),
     // Where cc-pace keeps the same files, copied once (src/adoptPace.js); null with a config of its own.

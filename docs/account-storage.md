@@ -130,9 +130,10 @@ a session with the plugin or the status line is open. Each account is asked at m
 however many sessions there are, less while the status line reads it, and ever less often while Anthropic
 refuses. Neither runs inside a session's own work. Everything else is Claude Code's.
 
-When Codex is used on the computer, `fuel` and `status` start `codex app-server` and ask it how full its account is, at
-most once every three minutes. Codex makes the request to OpenAI with its own login, which cc-account never opens.
-`codex.json` keeps the last answer, without the account's id.
+When Codex or Antigravity is used on the computer, `fuel` and `status` start its own program (`codex app-server`,
+`agy -p "/usage"`) and ask how full its account is, at most once every three minutes. That program makes the request to
+its company with its own login, which cc-account never opens. `agents.json` keeps the last answers, without the
+accounts' ids.
 
 ## Which accounts can be switched
 

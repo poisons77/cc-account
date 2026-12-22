@@ -8,6 +8,7 @@ import { resolvePaths } from '../src/paths.js';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const fakeClaude = path.join(here, 'fixtures', 'fake-claude.js');
 export const fakeCodex = path.join(here, 'fixtures', 'fake-codex.js');
+export const fakeAntigravity = path.join(here, 'fixtures', 'fake-antigravity.js');
 export const recordArgs = path.join(here, 'fixtures', 'record-args.js');
 
 /**
@@ -46,6 +47,8 @@ export function sandbox() {
     CC_ACCOUNT_API_BASE: process.env.CC_ACCOUNT_API_BASE,
     CODEX_HOME: process.env.CODEX_HOME,
     FAKE_CODEX: process.env.FAKE_CODEX,
+    CC_ACCOUNT_ANTIGRAVITY: process.env.CC_ACCOUNT_ANTIGRAVITY,
+    FAKE_ANTIGRAVITY: process.env.FAKE_ANTIGRAVITY,
   };
 
   process.env.CLAUDE_CONFIG_DIR = path.join(root, 'config');
@@ -54,8 +57,9 @@ export function sandbox() {
   process.env.CC_ACCOUNT_CONFIG = path.join(root, 'settings', 'config.json');
   // A closed port: a test that forgets its own server must never reach Anthropic.
   process.env.CC_ACCOUNT_API_BASE = 'http://127.0.0.1:9';
-  // Not there until a test makes it, so the computer's own Codex is never started.
+  // Not there until a test makes them, so the computer's own agents are never started.
   process.env.CODEX_HOME = path.join(root, 'codex');
+  process.env.CC_ACCOUNT_ANTIGRAVITY = path.join(root, 'antigravity');
   process.env.PATH = `${binDir}${path.delimiter}${saved.PATH}`;
 
   const tmp = path.join(root, 'tmp');

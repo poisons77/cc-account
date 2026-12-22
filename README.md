@@ -299,18 +299,22 @@ While an account has a free weekly reset waiting, its weekly switching limit is 
 gives the whole week back, so what the limit keeps aside would be lost. Once you take the reset, the
 limit counts again. The 5-hour limit always counts.
 
-### Codex
+### Codex and Antigravity
 
-When Codex is used on the same computer, `fuel` and `status` show its account below the Claude ones:
+When Codex or Google Antigravity is used on the same computer, `fuel` and `status` show its account below the Claude
+ones:
 
 ```
 Codex [plus]  5-hour 12%, resets Tue 22 Dec 14:08; weekly 40%, resets Thu 24 Dec 14:08; free resets: 1
   Up to 1.2% of its weekly limit per hour lasts until Thu 24 Dec 14:08.
+
+Antigravity  weekly 30%, resets Sat 26 Dec 16:08
+  Up to 0.7% of its weekly limit per hour lasts until Sat 26 Dec 16:08.
 ```
 
-cc-account asks Codex's own program, `codex app-server`, so the `codex` command has to be installed. It never opens
-the Codex login. Only the account Codex is signed in to is shown: cc-account does not switch Codex accounts, and the
-MCP `fuel` tool answers for the Claude accounts alone.
+cc-account asks each agent's own program, which uses no model for it, so the `codex` or `agy` command has to be on
+`PATH`. It never opens their logins. Only the account an agent is signed in to is shown: cc-account does not switch
+their accounts, and the MCP `fuel` tool answers for the Claude accounts alone.
 
 ### Automatic switching
 
@@ -470,7 +474,7 @@ Setup, the identity file this publishes, and the limits: [`docs/rotation.md`](do
     connectors.json      cached list of the account's claude.ai connectors
   usage.json             last reading of each account
   outlook.json           the best next account and the forecast, made from the readings
-  codex.json             last reading of the Codex account
+  agents.json            last reading of the Codex and Antigravity accounts
   offers.json            free resets and boosts you noted
   leases.json            which program works on which account, over MCP
 ~/.config/cc-account/
