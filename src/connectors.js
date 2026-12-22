@@ -59,7 +59,8 @@ const userServers = (paths) => readJsonOr(paths.configJson, {})?.mcpServers ?? {
 function attachedFor(entry) {
   const helper = /^cc-account header (\S+)/.exec(entry?.headersHelper ?? '');
   if (helper) return helper[1];
-  const args = entry?.args ?? [];
+  // Windows runs it through cmd, so there cc-account is an argument; elsewhere it is the command.
+  const args = [entry?.command, ...(entry?.args ?? [])];
   const at = args.indexOf('chrome');
   return at >= 0 && args.includes('cc-account') ? (args[at + 1] ?? null) : null;
 }

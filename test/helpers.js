@@ -93,6 +93,19 @@ export function login(paths, email, extra = {}) {
   fs.writeFileSync(paths.configJson, JSON.stringify(config, null, 2));
 }
 
+/**
+ * A saved account, its snapshot written by hand: `saveAccount` goes through the Keychain on macOS,
+ * where a test whose subject is something else must still run.
+ */
+export function savedAccount(paths, name, email = `${name}@example.com`) {
+  const dir = path.join(paths.store, name);
+  fs.mkdirSync(dir, { recursive: true });
+  const write = (file, value) => fs.writeFileSync(path.join(dir, file), JSON.stringify(value));
+  write('.credentials.json', { email, plan: 'max', refreshToken: `token-for-${email}` });
+  write('oauthAccount.json', { emailAddress: email, accountUuid: `uuid-${email}` });
+  write('meta.json', { email, authMethod: 'claude.ai', subscriptionType: 'max', savedAt: new Date().toISOString() });
+}
+
 /** Blob fields for a login that stops refreshing `ms` from now. */
 export const expiringIn = (ms) => ({ claudeAiOauth: { refreshTokenExpiresAt: Date.now() + ms } });
 

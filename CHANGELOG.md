@@ -4,6 +4,13 @@ Every release since 0.4.0 is also on [GitHub Releases](https://github.com/poison
 and every release on npm as [`cc-account`](https://www.npmjs.com/package/cc-account). The plugin
 carries the same version: `/plugin update cc-account` to get it.
 
+## Unreleased
+
+**Fixed**
+
+- On Linux, a connected Chrome (`chrome-work`) is recognised again: `connectors` shows it, `disconnect`
+  and `remove` take it out, and sessions are told to use it.
+
 ## 0.11.0 - 2026-12-22
 
 **Added**

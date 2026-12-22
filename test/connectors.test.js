@@ -6,13 +6,14 @@ import http from 'node:http';
 import path from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 
-import { removeAccount, runClaude, saveAccount } from '../src/accounts.js';
+import { removeAccount, runClaude } from '../src/accounts.js';
 import {
   attachConnector,
   autoConnect,
   autoConnectDue,
   shareConnector,
   unshareConnector,
+  connectedServers,
   detachAll,
   detachConnector,
   listConnectors,
@@ -22,7 +23,7 @@ import {
 } from '../src/connectors.js';
 import { ensureLane, laneDir, laneHeaders, lanePaths } from '../src/lanes.js';
 import { confinedTo } from '../src/paths.js';
-import { login, readJson, sandbox } from './helpers.js';
+import { login, readJson, sandbox, savedAccount } from './helpers.js';
 
 /** A lane signs in through `claude auth login`, which the sandbox fakes only off macOS. */
 const needsLane = { skip: process.platform === 'darwin' && 'a lane is refused on macOS, as renew is' };
@@ -57,7 +58,7 @@ beforeEach(async () => {
   paths.apiBase = `http://127.0.0.1:${api.address().port}`;
 
   login(paths, 'work@example.com');
-  saveAccount(paths, 'work');
+  savedAccount(paths, 'work');
   // A server added in Claude Code, which a lane can sign in to as well.
   const config = readJson(paths.configJson);
   fs.writeFileSync(paths.configJson, JSON.stringify({ ...config, mcpServers: { goematic: { type: 'http', url: 'https://mcp.goematic.example/mcp' } } }));
@@ -130,7 +131,7 @@ test('a server the account also has on claude.ai is offered once, from claude.ai
 
 test('a connection is read back by the saved account that ends its name', () => {
   login(paths, 'docs@example.com');
-  saveAccount(paths, 'work-docs');
+  savedAccount(paths, 'work-docs', 'docs@example.com');
 
   assert.deepEqual(parseConnection(paths, 'gmail-work'), { name: 'work', wanted: 'gmail' });
   assert.deepEqual(parseConnection(paths, 'google-drive-work'), { name: 'work', wanted: 'google-drive' });
@@ -177,7 +178,7 @@ test('connect and disconnect take the name a session sees', needsLane, async () 
  */
 function twoAccounts(connected) {
   login(paths, 'home@example.com');
-  saveAccount(paths, 'home');
+  savedAccount(paths, 'home');
   const cache = (name, servers) =>
     fs.writeFileSync(path.join(paths.store, name, 'connectors.json'), JSON.stringify({ fetchedAt: '2026-11-30T00:00:00Z', servers }));
   cache('work', [
@@ -255,7 +256,7 @@ test('a settings file that does not parse is left as it is', () => {
 function twoLanes() {
   ensureLane(paths, 'work');
   login(paths, 'home@example.com');
-  saveAccount(paths, 'home');
+  savedAccount(paths, 'home');
   ensureLane(paths, 'home');
 }
 
@@ -373,6 +374,18 @@ test('detach takes one connector out, by the same names attach takes', needsLane
   assert.throws(() => detachConnector(paths, 'work', 'drive'), /No connector called drive is attached for 'work'/);
 });
 
+test('a connected Chrome is recognised as Windows writes it and as other systems do', () => {
+  const config = readJson(paths.configJson);
+  config.mcpServers = {
+    'chrome-work': { type: 'stdio', command: 'cmd', args: ['/c', 'cc-account', 'chrome', 'work'] },
+    'chrome-home': { type: 'stdio', command: 'cc-account', args: ['chrome', 'home'] },
+    other: { type: 'stdio', command: 'tool', args: ['chrome', 'work'] },
+  };
+  fs.writeFileSync(paths.configJson, JSON.stringify(config));
+
+  assert.deepEqual(connectedServers(paths), { 'chrome-work': 'work', 'chrome-home': 'home' });
+});
+
 test('detaching everything of an account leaves the servers it did not attach', needsLane, async () => {
   await attachConnector(paths, 'work', 'gmail');
   await attachConnector(paths, 'work', 'chrome');
@@ -384,7 +397,7 @@ test('detaching everything of an account leaves the servers it did not attach', 
 test('removing an account takes its connectors out of every session, with its lane', needsLane, async () => {
   await attachConnector(paths, 'work', 'gmail');
   login(paths, 'personal@example.com');
-  saveAccount(paths, 'personal');
+  savedAccount(paths, 'personal');
 
   const result = removeAccount(paths, 'work');
 

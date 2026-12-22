@@ -7,14 +7,13 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { afterEach, beforeEach, test } from 'node:test';
 
-import { saveAccount } from '../src/accounts.js';
 import { alerts } from '../src/alerts.js';
 import { fuelReport } from '../src/fuelReport.js';
 import { addOffer, dropOffer, listOffers } from '../src/offers.js';
 import { updateRotationState } from '../src/rotationState.js';
 import { barOf, inRotation } from '../src/settings.js';
 import { parseUsage, readUsage, refreshUsage } from '../src/usage.js';
-import { login, readJson, sandbox } from './helpers.js';
+import { login, readJson, sandbox, savedAccount } from './helpers.js';
 
 const CLI = fileURLToPath(new URL('../bin/cc-account.js', import.meta.url));
 const DAY = 86400;
@@ -55,7 +54,7 @@ beforeEach(async () => {
   paths.apiBase = `http://127.0.0.1:${api.address().port}`;
   process.env.CC_ACCOUNT_API_BASE = paths.apiBase;
   login(paths, 'work@example.com', { claudeAiOauth: { accessToken: 'live-token', expiresAt: Date.now() + 3600_000 } });
-  saveAccount(paths, 'work');
+  savedAccount(paths, 'work');
   updateRotationState(paths, { active: 'work', email: 'work@example.com' });
 });
 
