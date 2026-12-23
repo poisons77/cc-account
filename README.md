@@ -295,6 +295,21 @@ A boost such as `2x` counts too: a week it mostly covers is used up before the b
 With the plugin, every session is told when a free reset is worth taking: when its account is full, or
 on its last day. A weekly reset you take is noticed and removed from the list by itself.
 
+Only you can press a free weekly reset, so cc-account can also write to you when it is time:
+
+```console
+$ cc-account offer email me@example.com
+Test mail sent to me@example.com with gmail-work.
+```
+
+- About five hours before an account is full, at your usual pace. For the hours between 20:00 and 08:00 the
+  mail comes by the evening before and says it happens in the night. You need not wait up: at 99% the
+  rotation moves the work to another account by itself.
+- When the account is full, and once more before the reset ends.
+
+A Gmail connected with `cc-account connect gmail-<account>` sends the mail, through a short run of `claude -p`
+that costs under a cent. Mails go out while Claude Code is open on this computer. `cc-account offer email off` ends them.
+
 While an account has a free weekly reset waiting, its weekly switching limit is lifted to 99%: the reset
 gives the whole week back, so what the limit keeps aside would be lost. Once you take the reset, the
 limit counts again. The 5-hour limit always counts.
@@ -361,7 +376,7 @@ resume it with `claude -p --resume <id> --allow-account-switch`.
 | `current` | Show who is logged in now, and re-publish it after a manual `/login`. |
 | `status` | Each account's last read use, when each window resets, how long ago it was read, and whether rotation would switch into it; `*` marks the active one. |
 | `fuel [model]` | How much to use now and with which account, so nothing is lost before the weeks and the free resets end. With a model that has a limit of its own, such as `fable`, the plan is for that model. |
-| `offer` | List the free resets and boosts noted. `offer add <name\|all> <weekly-reset\|fable-reset\|2x> <yyyy-mm-dd> [hh:mm]` notes one, `offer remove <name\|all> <kind>` takes one out. |
+| `offer` | List the free resets and boosts noted. `offer add <name\|all> <weekly-reset\|fable-reset\|2x> <yyyy-mm-dd> [hh:mm]` notes one, `offer remove <name\|all> <kind>` takes one out, `offer email <address\|off>` sets who gets a mail when a weekly reset is worth pressing. |
 | `mcp` | Answer other programs over MCP: how much to use, which account to work on, what they used. The program that asks starts it. |
 | `renew <name>` | Sign that account in again through the browser, resetting its expiry. |
 | `browser <name> [command]` | Set the browser `renew` opens for that account; no command shows it, `--reset` returns to a private window. |
@@ -476,6 +491,7 @@ Setup, the identity file this publishes, and the limits: [`docs/rotation.md`](do
   outlook.json           the best next account and the forecast, made from the readings
   agents.json            last reading of the Codex and Antigravity accounts
   offers.json            free resets and boosts you noted
+  reset-mails.json       which mails about free resets went out
   leases.json            which program works on which account, over MCP
 ~/.config/cc-account/
   config.json            the status line's and the rotation's settings

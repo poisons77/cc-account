@@ -18,6 +18,19 @@ function readJson(file) {
   }
 }
 
+if (command === '-p') {
+  // The one-off run that sends a mail: FAKE_MAIL_LOG gets the mail, unless FAKE_MAIL_FAILS names its server.
+  const tool = args[args.indexOf('--allowedTools') + 1];
+  const mail = JSON.parse(fs.readFileSync(0, 'utf8').split('\n').at(-1));
+  const [server] = Object.keys(readJson(args[args.indexOf('--mcp-config') + 1]).mcpServers);
+  const fails = process.env.FAKE_MAIL_FAILS === server || tool !== `mcp__${server}__send_message`;
+  if (!fails) fs.appendFileSync(process.env.FAKE_MAIL_LOG, `${JSON.stringify(mail)}\n`);
+  const say = (type, block) => process.stdout.write(`${JSON.stringify({ type, message: { content: [block] } })}\n`);
+  say('assistant', { type: 'tool_use', id: 'toolu_1', name: tool, input: mail });
+  say('user', { type: 'tool_result', tool_use_id: 'toolu_1', is_error: fails });
+  process.exit(0);
+}
+
 if (command === 'auth' && subcommand === 'login') {
   // The browser round trip, faked: hand BROWSER the sign-in URL, then sign in whichever account
   // the "browser" holds - FAKE_BROWSER_ACCOUNT when set, the hinted email otherwise. An empty

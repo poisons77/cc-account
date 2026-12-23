@@ -50,6 +50,7 @@ rest lives in `~/.claude`.
   outlook.json           the best next account, the forecast, and the hours you work
   rotation-state.json    which account is live, when each login ends, the last automatic switch
   offers.json            free resets and boosts you noted
+  reset-mails.json       which mails about free resets went out; the address is in settings.json
   leases.json            which program works on which account over MCP, and what its turns cost
 ```
 

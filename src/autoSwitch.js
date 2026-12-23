@@ -6,6 +6,7 @@ import { DEFAULT_GRACE, inRotation, modeOf, windowsOver } from './bars.js';
 import { fuelReport } from './fuelReport.js';
 import { takeLock } from './lock.js';
 import { FRESH_SECS, publishOutlook, rankAccounts, refreshReadings } from './outlook.js';
+import { mailResets } from './resetMail.js';
 import { readLineConfig, rotationQuestion } from './rotationConfig.js';
 import { readRotationState, updateRotationState } from './rotationState.js';
 import { historyPath, readHistory } from './statusline/burn.js';
@@ -146,7 +147,7 @@ export function switchIfDue(paths, now = Math.floor(Date.now() / 1000)) {
   }
 }
 
-/** One background round: new readings, the switch they ask for, and the outlook after it. */
+/** One background round: new readings, the switch they ask for, the outlook after it, and the mail that is due. */
 export async function keepUp(paths) {
   await refreshReadings(paths);
   try {
@@ -154,4 +155,5 @@ export async function keepUp(paths) {
   } finally {
     publishOutlook(paths);
   }
+  mailResets(paths);
 }

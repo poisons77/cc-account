@@ -47,6 +47,8 @@ export function resolvePaths(
     usageTried: path.join(store, '.usage-tried'),
     // Free resets and boosts the person typed in, since only claude.ai shows them.
     offers: path.join(store, 'offers.json'),
+    // Which mails about those resets went out, and why the last one did not.
+    resetMails: path.join(store, 'reset-mails.json'),
     // Which program works on which account through the MCP, what it takes, and what its turns cost.
     leases: path.join(store, 'leases.json'),
     lineConfig,

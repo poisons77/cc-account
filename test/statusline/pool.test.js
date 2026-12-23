@@ -14,6 +14,7 @@ import {
   readActivity,
   simulate,
   sustainableLevel,
+  usedUpAt,
   windowLevel,
   workedHours,
 } from '../../src/statusline/pool.js';
@@ -71,6 +72,13 @@ test('a free reset refills its account once: when nothing is left, or at its dea
   assert.equal(dryAfter({ ...account, resetBy: NOW + 2 * DAY }), 110, '10 left, then a whole account');
   assert.equal(dryAfter({ ...account, resetBy: NOW + 4 * HOUR }), 104, 'at the deadline, whatever is left');
   assert.equal(simulate([{ ...account, resetBy: NOW + 2 * DAY }], rate, WEEK, NOW).resumesAt, NOW + 6 * DAY);
+});
+
+test('amounts are used up one after the other, and one that lasts longer has no end', () => {
+  const rate = () => 1 / HOUR;
+  assert.deepEqual(usedUpAt([2.5, 0, 4, 500], rate, NOW, WEEK), [NOW + 2.5 * HOUR, NOW + 2.5 * HOUR, NOW + 6.5 * HOUR, null]);
+  const pausing = (t) => (t < NOW + DAY ? 0 : 1 / HOUR);
+  assert.deepEqual(usedUpAt([1], pausing, NOW, WEEK), [NOW + DAY + HOUR]);
 });
 
 test('the ledger adds up the climbs of every account, and a new week counts from zero', () => {

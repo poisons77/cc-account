@@ -8,6 +8,7 @@ import { fuelReport } from './fuelReport.js';
 import { lastingPace, refreshAgents } from './agents.js';
 import { runMcpServer } from './mcpServer.js';
 import { addOffer, dropOffer, listOffers, WEEKLY_RESET } from './offers.js';
+import { mailFailure, resetEmail, sendTestMail, setResetEmail } from './resetMail.js';
 import { rotationOutlook, rotationQuestion } from './rotationConfig.js';
 import { resolvePaths } from './paths.js';
 import { readRotationState } from './rotationState.js';
@@ -20,6 +21,7 @@ import { confinedTo } from './paths.js';
 import { hasLanes, readUsage, refreshUsage } from './usage.js';
 import { takeStock } from './outlook.js';
 import { wake } from './wake.js';
+import { when } from './when.js';
 import {
   attachConnector,
   builtInChromeOn,
@@ -81,6 +83,9 @@ const HELP = `cc-account - switch the active Claude Code account.
                   Note one, with the moment it ends in your time.
   offer remove <name|all> <kind>
                   Take one out. A weekly reset you use is noticed and taken out by itself.
+  offer email <address|off>
+                  Get a mail some hours before a free weekly reset is worth pressing, when its
+                  account is full, and before it ends. A connected Gmail sends it; a test goes at once.
   statusline      Claude Code's status line, drawn from the JSON on stdin; --setup prints the setting
                   to paste, --help its segments.
   mcp             Answer other programs over MCP on stdin and stdout: how much to use, which
@@ -169,16 +174,6 @@ function announceLogin(browser, email) {
       : `No browser found to open privately. Open the link below in a private window and sign in as ${who}.`,
   );
 }
-
-/** A moment in the local time zone, as a person plans around it: `Sun 8 Nov 07:00`. */
-const when = (secs) =>
-  new Date(secs * 1000).toLocaleString('en-GB', {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-  }).replace(',', '');
 
 const WINDOW_NAMES = { five_hour: '5-hour', seven_day: 'weekly' };
 
@@ -641,10 +636,19 @@ try {
       const offers = listOffers(paths);
       if (offers.length === 0) console.log('No offers noted. Add one: cc-account offer add <name|all> weekly-reset 2026-12-25 15:59');
       for (const offer of offers) console.log(`${offer.account}  ${offerLabel(offer)}`);
+      const failure = mailFailure(paths);
+      if (resetEmail(paths)) console.log(`Mails go to ${resetEmail(paths)}.`);
+      if (resetEmail(paths) && failure) console.log(`The mail of ${when(failure.at)} did not go out: ${failure.why}`);
+      break;
+    }
+    if (action === 'email') {
+      if (!target) die('Usage: cc-account offer email <address|off>');
+      setResetEmail(paths, target === 'off' ? '' : target);
+      console.log(target === 'off' ? 'No more mails about free resets.' : `Test mail sent to ${target} with ${sendTestMail(paths)}.`);
       break;
     }
     if (!['add', 'remove'].includes(action) || !target || !kind) {
-      die('Usage: cc-account offer [add <name|all> <kind> <yyyy-mm-dd> [hh:mm] | remove <name|all> <kind>]');
+      die('Usage: cc-account offer [add <name|all> <kind> <yyyy-mm-dd> [hh:mm] | remove <name|all> <kind> | email <address|off>]');
     }
     const targets = target === 'all' ? listAccounts(paths).map((account) => account.name) : [target];
     for (const account of targets) {

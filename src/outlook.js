@@ -1,5 +1,5 @@
 import { EXPIRY_URGENT_MS } from './accounts.js';
-import { inRotation, modeOf } from './bars.js';
+import { inRotation, modeOf, windowRooms } from './bars.js';
 import { fuelReport } from './fuelReport.js';
 import { readJsonOr, writeJsonAtomic } from './jsonFile.js';
 import { WEEKLY_RESET } from './offers.js';
@@ -46,8 +46,11 @@ export function rankAccounts(report, rotation, now) {
  * they sustain; the stop and refill are played forward from them over the hours this person works, or
  * from `burn` held around the clock while there is no work pattern yet. Unused free weekly resets count,
  * as they do in the fuel plan, so the two never disagree on whether there is room.
+ *
+ * `fullAt` is when each usable account reaches its weekly limit, by name: the live one is used first, the
+ * others in the order of the ranking. Null for one that lasts the week, or without a work pattern.
  */
-function forecast(report, ranked, ledger, activity, now) {
+function forecast(report, rotation, ranked, ledger, activity, now) {
   const counted = report.accounts.filter(({ name }) => ranked.some((entry) => entry.name === name && entry.reason !== 'login'));
   const accounts = counted.map(({ name, week, offers }) => ({
     name,
@@ -60,7 +63,16 @@ function forecast(report, ranked, ledger, activity, now) {
 
   const pace = computePace(limit, WEEK, now);
   const burn = pace?.reliable ? Number(pace.ratio.toFixed(2)) : null;
-  const work = outlook({ accounts, ledger, activity, limit, windowSecs: WEEK, now });
+  const line = ranked
+    .filter(({ eligible }) => eligible)
+    .map(({ name }) => report.accounts.find((account) => account.name === name))
+    .filter((account) => account.week)
+    .sort((a, b) => b.active - a.active);
+  const rooms = line.map(({ name, week: seven_day }) => {
+    const { resetBy } = accounts.find((account) => account.name === name);
+    return Math.max(0, windowRooms(rotation, name, { seven_day }, now, resetBy)[0]?.room ?? 0);
+  });
+  const work = outlook({ accounts, rooms, ledger, activity, limit, windowSecs: WEEK, now });
   const flat = () => (burn > 0 ? simulate(accounts, () => (burn * 100) / WEEK, WEEK, now) : { runsOutAt: null, resumesAt: null });
   const { runsOutAt, resumesAt } = work ?? flat();
   return {
@@ -73,6 +85,7 @@ function forecast(report, ranked, ledger, activity, now) {
     accounts,
     runsOutAt,
     resumesAt,
+    fullAt: Object.fromEntries(line.map(({ name }, index) => [name, work?.usedUp[index] ?? null])),
   };
 }
 
@@ -91,7 +104,7 @@ export function publishOutlook(paths, now = Math.floor(Date.now() / 1000)) {
   const activity = workedSoFar(paths, previous.activity, ledger, now);
   writeJsonAtomic(paths.outlook, {
     ranking: { at: now, accounts: ranked },
-    forecast: forecast(report, ranked, ledger, activity, now),
+    forecast: forecast(report, rotation, ranked, ledger, activity, now),
     activity,
   });
 }

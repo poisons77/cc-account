@@ -18,7 +18,7 @@ function dueOffers(paths, now) {
     // An unreadable config is reported by the commands that need it, not every minute.
     return [];
   }
-  return accounts.flatMap(({ name, week, full: weekFull, models, offers }) =>
+  return accounts.flatMap(({ name, week, weekFull, models, offers }) =>
     offers.flatMap(({ kind, until }) => {
       if (!week || !kind.endsWith('-reset')) return [];
       const model = models.find((entry) => `${entry.name.toLowerCase()}-reset` === kind);

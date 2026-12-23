@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { listAccounts, setBrowser } from './accounts.js';
 import { DEFAULT_GRACE, DEFAULT_LATE_WITHIN, membersOf, modeOf, overridesOf, windowsOf } from './bars.js';
 import { readJsonOr, writeJsonAtomic } from './jsonFile.js';
+import { resetEmail, setResetEmail } from './resetMail.js';
 import { editRotation, readLineConfig, withoutLimits } from './rotationConfig.js';
 
 /**
@@ -401,6 +402,13 @@ function ownSettings(paths) {
         fs.mkdirSync(paths.store, { recursive: true, mode: 0o700 });
         writeJsonAtomic(paths.settings, { ...readJsonOr(paths.settings, {}), [SESSION_NOTICES]: value === 'on' });
       },
+    },
+    {
+      key: 'resetEmail',
+      label: 'Email told when to press a free weekly reset',
+      placeholder: 'nobody',
+      get: () => resetEmail(paths) ?? '',
+      apply: (value) => setResetEmail(paths, value.trim()),
     },
   ];
 }

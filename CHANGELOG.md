@@ -4,6 +4,19 @@ Every release since 0.4.0 is also on [GitHub Releases](https://github.com/poison
 and every release on npm as [`cc-account`](https://www.npmjs.com/package/cc-account). The plugin
 carries the same version: `/plugin update cc-account` to get it.
 
+## 0.18.0 - 2026-12-23
+
+**Added**
+
+- `cc-account offer email <address>`: a mail tells you when to press a free weekly reset, about five hours before its
+  account is full, when it is full, and before the reset ends. What happens in the night is announced the evening before,
+  and the work moves to another account at 99% without waiting for you. A connected Gmail sends it. Also under
+  `/cc-account config`.
+
+**Fixed**
+
+- A full 5-hour limit no longer brings the message to use the free weekly reset: only a full week does.
+
 ## 0.17.2 - 2026-12-22
 
 **Fixed**

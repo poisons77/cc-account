@@ -31,8 +31,8 @@ function refusal(rotation, { name, expiresAt }, reading, now) {
  * - `free`: `rate` less `using`: above zero there is more to use, below zero use is too fast.
  * - `account`: the one to use now, or null; `freeAt` then says when one is free again.
  * - `accounts`: each account's reading, with `refused` a fixed code when it cannot be used, `room` the
- *   percent left under its tightest switching limit, `full` when there is none, and `freeAt` when the
- *   last window holding it resets.
+ *   percent left under its tightest switching limit, `full` when there is none, `weekFull` when the week
+ *   is what is full, and `freeAt` when the last window holding it resets.
  */
 export function fuelReport(paths, { model = null, now = Math.floor(Date.now() / 1000) } = {}) {
   const rotation = readLineConfig(paths, null)?.rotation;
@@ -58,6 +58,7 @@ export function fuelReport(paths, { model = null, now = Math.floor(Date.now() / 
       active: account.active,
       refused: refusal(rotation, account, reading, now),
       full: over.length > 0,
+      weekFull: over.some(({ key }) => key === 'seven_day'),
       room: Math.round(Math.min(100, ...rooms.map(({ room }) => room))),
       freeAt: over.length > 0 ? Math.max(...over.map(({ resets }) => resets)) : null,
       blockedUntil: over.find(({ key }) => key === 'five_hour')?.resets ?? null,

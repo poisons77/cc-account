@@ -252,6 +252,25 @@ export function burnCurve(lvl, prof, worked, now) {
   };
 }
 
+/** When each of `amounts`, used one after the other, is used up; null for one that lasts longer than `secs`. */
+export function usedUpAt(amounts, rateAt, now, secs) {
+  let t = now;
+  return amounts.map((amount) => {
+    let left = amount;
+    while (t < now + secs) {
+      const rate = rateAt(t);
+      const stepEnd = (Math.floor(t / STEP_SECS) + 1) * STEP_SECS;
+      if (left <= rate * (stepEnd - t)) {
+        t += rate > 0 ? left / rate : 0;
+        return Math.round(t);
+      }
+      left -= rate * (stepEnd - t);
+      t = stepEnd;
+    }
+    return null;
+  });
+}
+
 /** The highest level the pool sustains for a window from now, within a tenth of a percent an hour. */
 export function sustainableLevel(accounts, prof, worked, windowSecs, now) {
   const dry = (lvl) => simulate(accounts, burnCurve(lvl, prof, worked, now), windowSecs, now).runsOutAt !== null;
@@ -270,10 +289,11 @@ const tenth = (n) => Math.round(n * 10) / 10;
 
 /**
  * The pool outlook from the work pattern: the level, the highest level the pool sustains, how many
- * hours a day are worked, and when the pool runs dry and refills at the current level. Null when
- * neither the ledger nor the window can give a level, or no hour has ever been worked.
+ * hours a day are worked, and when the pool runs dry and refills at the current level. `usedUp` is when
+ * each of `rooms`, percents used one after the other, is gone. Null when neither the ledger nor the
+ * window can give a level, or no hour has ever been worked.
  */
-export function outlook({ accounts, ledger, activity, limit, windowSecs, now }) {
+export function outlook({ accounts, rooms = [], ledger, activity, limit, windowSecs, now }) {
   const worked = workedHours(activity, ledger);
   const prof = profile(worked, now);
   if (!prof) return null;
@@ -286,5 +306,6 @@ export function outlook({ accounts, ledger, activity, limit, windowSecs, now }) 
     workHours: tenth(prof.reduce((a, b) => a + b, 0)),
     runsOutAt: runsOutAt === null ? null : Math.round(runsOutAt / STOP_ROUNDING_SECS) * STOP_ROUNDING_SECS,
     resumesAt,
+    usedUp: usedUpAt(rooms, burnCurve(lvl, prof, worked, now), now, windowSecs),
   };
 }
