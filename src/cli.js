@@ -84,8 +84,8 @@ const HELP = `cc-account - switch the active Claude Code account.
   offer remove <name|all> <kind>
                   Take one out. A weekly reset you use is noticed and taken out by itself.
   offer email <address|off>
-                  Get a mail some hours before a free weekly reset is worth pressing, when its
-                  account is full, and before it ends. A connected Gmail sends it; a test goes at once.
+                  Get a mail some hours before an account needs its free weekly reset, half an hour
+                  before, and at 99%. A connected Gmail sends them; a test goes out at once.
   statusline      Claude Code's status line, drawn from the JSON on stdin; --setup prints the setting
                   to paste, --help its segments.
   mcp             Answer other programs over MCP on stdin and stdout: how much to use, which

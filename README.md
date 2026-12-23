@@ -302,10 +302,15 @@ $ cc-account offer email me@example.com
 Test mail sent to me@example.com with gmail-work.
 ```
 
-- About five hours before an account is full, at your usual pace. For the hours between 20:00 and 08:00 the
-  mail comes by the evening before and says it happens in the night. You need not wait up: at 99% the
-  rotation moves the work to another account by itself.
-- When the account is full, and once more before the reset ends.
+An account about to need its reset brings three mails:
+
+1. About five hours before it is full, at your usual pace: in so many hours you will be called. For the hours
+   between 20:00 and 08:00 this one comes by the evening before and says it happens in the night. You need
+   not wait up: at 99% the rotation moves the work to another account by itself.
+2. Half an hour before.
+3. At 99%: press it now.
+
+A reset about to end unused, on an account used at least 10%, is announced five hours and half an hour before.
 
 A Gmail connected with `cc-account connect gmail-<account>` sends the mail, through a short run of `claude -p`
 that costs under a cent. Mails go out while Claude Code is open on this computer. `cc-account offer email off` ends them.

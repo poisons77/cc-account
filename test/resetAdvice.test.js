@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { dueAdvice, keyOf, mailOf, writeAt } from '../src/resetAdvice.js';
+import { announceAt, dueAdvice, keyOf, mailOf } from '../src/resetAdvice.js';
 
 const HOUR = 3600;
 const DAY = 24 * HOUR;
@@ -17,60 +17,68 @@ const account = (name, used, extra = {}) => ({
   ...extra,
 });
 const ranking = [{ name: 'work', eligible: true }, { name: 'personal', eligible: true }];
-const due = (accounts, now, fullAt = {}, sent = {}) => dueAdvice({ accounts, outlook: { ranking, forecast: { fullAt } }, sent, now });
+const due = (accounts, now, fullAt = {}, told = {}) =>
+  dueAdvice({ accounts, outlook: { ranking, forecast: { fullAt } }, sent: { [keyOf('work', UNTIL)]: told }, now });
 const stages = (...args) => due(...args).map(({ stage }) => stage);
 
-test('the news comes five hours ahead, in the evening before for the night, and never before eight', () => {
-  assert.equal(writeAt(at(23, 17)), at(23, 12));
-  assert.equal(writeAt(at(23, 10)), at(23, 8));
-  assert.equal(writeAt(at(23, 22)), at(23, 17));
-  assert.equal(writeAt(at(24, 2)), at(23, 19));
-  assert.equal(writeAt(at(24, 7, 30)), at(23, 19));
+test('the first news comes five hours ahead, in the evening before for the night, and never before eight', () => {
+  assert.equal(announceAt(at(23, 17)), at(23, 12));
+  assert.equal(announceAt(at(23, 10)), at(23, 8));
+  assert.equal(announceAt(at(23, 22)), at(23, 17));
+  assert.equal(announceAt(at(24, 2)), at(23, 19));
+  assert.equal(announceAt(at(24, 7, 30)), at(23, 19));
 });
 
-test('an account about to be full is written about once', () => {
+test('an account gets three mails, each once: hours before, half an hour before, and when it is full', () => {
   const fullAt = { work: at(23, 17) };
   assert.deepEqual(stages([account('work', 80)], at(23, 11, 59), fullAt), []);
-  assert.deepEqual(stages([account('work', 80)], at(23, 12), fullAt), ['soon']);
-  assert.deepEqual(stages([account('work', 85)], at(23, 14), fullAt, { [keyOf('work', UNTIL)]: { soon: at(23, 12) } }), []);
+  assert.deepEqual(stages([account('work', 80)], at(23, 12), fullAt), ['ahead']);
+  const ahead = { ahead: at(23, 12) };
+  assert.deepEqual(stages([account('work', 90)], at(23, 16), fullAt, ahead), []);
+  assert.deepEqual(stages([account('work', 97)], at(23, 16, 30), fullAt, ahead), ['call']);
+  const call = { ...ahead, call: at(23, 16, 30) };
+  assert.deepEqual(stages([account('work', 98)], at(23, 16, 50), fullAt, call), []);
+  assert.deepEqual(stages([account('work', 99)], at(23, 17), {}, call), ['full']);
+  assert.deepEqual(stages([account('work', 99)], at(23, 18), {}, { ...call, full: at(23, 17) }), []);
 });
 
-test('in the night the mail says so, and that the work moves on without the person', () => {
-  const [advice] = due([account('work', 88)], at(23, 19), { work: at(24, 2) });
-  assert.equal(advice.night, true);
-  const { subject, body } = mailOf([advice]);
-  assert.equal(subject, 'work: press the free reset about Thu 24 Dec 02:00');
-  assert.match(body, /happens in the night\. If you cannot press it then, you need do nothing\. At 99% cc-account moves the work to another account by itself/);
-  assert.match(body, /offer remove work weekly-reset/);
-
-  const [alone] = due([account('work', 88)], at(23, 19), { work: at(24, 2), personal: at(23, 23) });
-  assert.match(mailOf([alone]).body, /press it before you go to sleep\. No other account has room then/);
-  assert.doesNotMatch(mailOf(due([account('work', 80)], at(23, 12), { work: at(23, 17) })).body, /night/);
+test('only the account about to be full is written about', () => {
+  const advice = due([account('work', 80), account('personal', 40)], at(23, 12), { work: at(23, 17), personal: at(24, 15) });
+  assert.deepEqual(advice.map(({ account: name }) => name), ['work']);
 });
 
-test('a full account is written about, in the night only when nothing was said before', () => {
-  const told = { [keyOf('work', UNTIL)]: { soon: at(23, 19) } };
-  assert.deepEqual(stages([account('work', 99)], at(24, 2), {}, told), []);
-  assert.deepEqual(stages([account('work', 99)], at(24, 8), {}, told), ['now']);
-  assert.deepEqual(stages([account('work', 99)], at(24, 2)), ['now']);
+test('the first mail only announces, and says how the night goes', () => {
+  const night = mailOf(due([account('work', 88)], at(23, 19), { work: at(24, 0) })[0], at(23, 19));
+  assert.equal(night.subject, 'work: in about 5 hours you will be called to press its free reset');
+  assert.match(night.body, /happens in the night\. If you cannot press it then, leave it\. At 99% cc-account moves the work to another account by itself/);
+  assert.doesNotMatch(night.body, /Where:/);
+
+  const alone = mailOf(due([account('work', 88)], at(23, 19), { work: at(24, 2), personal: at(23, 23) })[0], at(23, 19));
+  assert.match(alone.body, /press it before you go to sleep\. No other account has room then/);
+  assert.doesNotMatch(mailOf(due([account('work', 80)], at(23, 12), { work: at(23, 17) })[0], at(23, 12)).body, /night/);
 });
 
-test('a reset about to end is written about too, unless it was just asked for', () => {
-  assert.deepEqual(stages([account('work', 5)], at(25, 10)), []);
-  assert.deepEqual(stages([account('work', 5), account('personal', 30)], at(25, 11)), ['last', 'last']);
-  assert.deepEqual(stages([account('work', 99)], at(25, 11), {}, { [keyOf('work', UNTIL)]: { now: at(25, 9) } }), []);
-  assert.deepEqual(stages([account('work', 99)], at(25, 11), {}, { [keyOf('work', UNTIL)]: { now: at(24, 9) } }), ['last']);
+test('the mails that call say where to press and how to tell cc-account', () => {
+  const call = mailOf(due([account('work', 97)], at(23, 16, 30), { work: at(23, 17) })[0], at(23, 16, 30));
+  assert.equal(call.subject, 'work: press its free reset in about 30 minutes');
+  const full = mailOf(due([account('work', 99)], at(23, 17))[0], at(23, 17));
+  assert.equal(full.subject, 'work is at 99%: press its free reset now');
+  for (const { body } of [call, full]) assert.match(body, /claude\.ai, signed in as 'work'[^]*offer remove work weekly-reset/);
 });
 
-test('nothing is written about a reset that would give nothing back', () => {
+test('a reset that ends before its account is full, or is still not pressed, is written about too', () => {
+  assert.deepEqual(stages([account('work', 60)], at(25, 10)), []);
+  assert.deepEqual(stages([account('work', 60)], at(25, 11)), ['endAhead']);
+  assert.deepEqual(stages([account('work', 60)], at(25, 15, 29), {}, { endAhead: at(25, 11) }), ['endCall']);
+  assert.deepEqual(stages([account('work', 99)], at(25, 11), {}, { full: at(25, 9) }), [], 'asked for just now');
+  assert.deepEqual(stages([account('work', 99)], at(25, 11), {}, { full: at(24, 9) }), ['endAhead']);
+  assert.equal(mailOf(due([account('work', 60)], at(25, 15, 29))[0], at(25, 15, 29)).subject, 'work: press its free reset now, it ends in about 30 minutes');
+});
+
+test('nothing is written about a reset that would give little or nothing back', () => {
   assert.deepEqual(stages([account('work', 0)], at(25, 11)), []);
+  assert.deepEqual(stages([account('work', 9)], at(25, 11)), []);
   assert.deepEqual(stages([account('work', 99, { offers: [] })], at(24, 10)), []);
   assert.deepEqual(stages([account('work', 99, { week: { used: 99, resets: UNTIL - 1 } })], UNTIL - DAY + 1), []);
   assert.deepEqual(stages([account('work', 50)], at(25, 16)), [], 'over already');
-});
-
-test('several resets share one mail', () => {
-  const { subject, body } = mailOf(due([account('work', 5), account('personal', 30)], at(25, 11)));
-  assert.equal(subject, '2 free resets to press: work, personal');
-  assert.match(body, /'work'[^]*'personal'/);
 });

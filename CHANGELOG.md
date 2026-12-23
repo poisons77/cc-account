@@ -4,6 +4,13 @@ Every release since 0.4.0 is also on [GitHub Releases](https://github.com/poison
 and every release on npm as [`cc-account`](https://www.npmjs.com/package/cc-account). The plugin
 carries the same version: `/plugin update cc-account` to get it.
 
+## 0.18.1 - 2026-12-23
+
+**Changed**
+
+- The mails about a free weekly reset are three short ones, for the one account about to need it: some hours before, half
+  an hour before, and at 99%. The first only announces; the other two say where to press.
+
 ## 0.18.0 - 2026-12-23
 
 **Added**

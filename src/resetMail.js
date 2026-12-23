@@ -21,7 +21,7 @@ const ADDRESS = /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/;
 const SETTING = 'resetEmail';
 const SEND_WITHIN_MS = 2 * 60 * 1000;
 const LOCK_STALE_MS = 5 * 60 * 1000;
-const RETRY_SECS = 30 * 60;
+const RETRY_SECS = 10 * 60;
 const KEEP_SECS = 30 * 86400;
 
 export const resetEmail = (paths) => readJsonOr(paths.settings, {})?.[SETTING] ?? null;
@@ -110,7 +110,7 @@ export function sendTestMail(paths) {
   send(paths, server, {
     to: [to],
     subject: 'cc-account will write to you here',
-    body: 'This is a test. cc-account writes to this address some hours before a free weekly reset is worth pressing, when the account is full, and before the reset ends.',
+    body: 'This is a test. When an account is about to need its free weekly reset, a mail comes some hours before, one 30 minutes before, and one when it is time to press.',
   });
   return server;
 }
@@ -134,19 +134,22 @@ export function mailResets(paths, now = Math.floor(Date.now() / 1000)) {
     const advice = held ? due() : [];
     if (advice.length === 0) return;
 
-    const { sent, failed } = readMails(paths);
-    const tries = failed?.tries ?? 0;
-    try {
-      const senders = sendersFor(paths, to);
-      if (senders.length === 0) throw new Error('No Gmail is connected.');
-      send(paths, senders[tries % senders.length], { to: [to], ...mailOf(advice) });
-    } catch (error) {
-      writeJsonAtomic(paths.resetMails, { sent, failed: { at: now, tries: tries + 1, why: error.message } });
-      return;
+    for (const one of advice) {
+      const { sent, failed } = readMails(paths);
+      const tries = failed?.tries ?? 0;
+      try {
+        const senders = sendersFor(paths, to);
+        if (senders.length === 0) throw new Error('No Gmail is connected.');
+        send(paths, senders[tries % senders.length], { to: [to], ...mailOf(one, now) });
+      } catch (error) {
+        writeJsonAtomic(paths.resetMails, { sent, failed: { at: now, tries: tries + 1, why: error.message } });
+        return;
+      }
+      const kept = Object.fromEntries(Object.entries(sent).filter(([, stages]) => now - Math.max(...Object.values(stages)) < KEEP_SECS));
+      const key = keyOf(one.account, one.until);
+      kept[key] = { ...kept[key], [one.stage]: now };
+      writeJsonAtomic(paths.resetMails, { sent: kept, failed: null });
     }
-    const kept = Object.fromEntries(Object.entries(sent).filter(([, stages]) => now - Math.max(...Object.values(stages)) < KEEP_SECS));
-    for (const { account, until, stage } of advice) kept[keyOf(account, until)] = { ...kept[keyOf(account, until)], [stage]: now };
-    writeJsonAtomic(paths.resetMails, { sent: kept, failed: null });
   } catch {
     // Settings that do not parse, say: the commands that need them report it.
   } finally {

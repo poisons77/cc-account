@@ -75,11 +75,11 @@ test('a full account is mailed about once', () => {
   setResetEmail(paths, TO);
   mailResets(paths, NOON);
   mailResets(paths, NOON + 300);
-  assert.deepEqual(mails().map(({ subject }) => subject), ['work is full: press its free reset now']);
-  assert.match(mails()[0].body, /Work goes on with another account meanwhile/);
+  assert.deepEqual(mails().map(({ subject }) => subject), ['work is at 99%: press its free reset now']);
+  assert.match(mails()[0].body, /Work goes on with another account until you press it/);
 });
 
-test('a mail that did not go out is tried again after half an hour, with the other Gmail', () => {
+test('a mail that did not go out is tried again after ten minutes, with the other Gmail', () => {
   setUp(week(99));
   setResetEmail(paths, TO);
   process.env.FAKE_MAIL_FAILS = 'gmail-personal';
@@ -87,7 +87,7 @@ test('a mail that did not go out is tried again after half an hour, with the oth
   assert.match(mailFailure(paths).why, /gmail-personal did not send it/);
   mailResets(paths, NOON + 60);
   assert.deepEqual(mails(), []);
-  mailResets(paths, NOON + 1801);
+  mailResets(paths, NOON + 601);
   assert.equal(mails().length, 1);
   assert.deepEqual(readJson(paths.resetMails).failed, null);
 });
