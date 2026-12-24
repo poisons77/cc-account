@@ -131,6 +131,53 @@ test('a conversation follows the work to its new account', needsFileBackend, asy
   await assert.rejects(ask('t3', { session: '../../secret' }), /A session is given by its id/);
 });
 
+test('a turn on a lent account has the rules, notes and skills of the person', needsFileBackend, async () => {
+  const put = (dir, file, text) => {
+    fs.mkdirSync(path.dirname(path.join(dir, file)), { recursive: true });
+    fs.writeFileSync(path.join(dir, file), text);
+  };
+  const read = (dir, file) => fs.readFileSync(path.join(dir, file), 'utf8');
+  const lane = laneDir(paths, 'work');
+  const notes = path.join('projects', 'C--repo', 'memory');
+  put(paths.configDir, 'CLAUDE.md', 'rules');
+  put(paths.configDir, path.join(notes, 'MEMORY.md'), 'note');
+  put(paths.configDir, 'skills/mine/SKILL.md', 'skill');
+  put(paths.configDir, 'skills/synced/other/SKILL.md', 'of the live account');
+  put(paths.configDir, 'agents/helper.md', 'agent');
+  put(paths.configDir, 'settings.json', '{"permissions":{"allow":["Bash"]}}');
+  put(lane, 'skills/synced/own/SKILL.md', 'of this account');
+  put(lane, 'projects/C--new/memory/MEMORY.md', 'written on the lane');
+
+  await ask('t1');
+  assert.equal(read(lane, 'CLAUDE.md'), 'rules');
+  assert.equal(read(lane, path.join(notes, 'MEMORY.md')), 'note');
+  assert.equal(read(lane, 'skills/mine/SKILL.md'), 'skill');
+  assert.equal(read(lane, 'agents/helper.md'), 'agent');
+  assert.deepEqual(fs.readdirSync(path.join(lane, 'skills/synced')), ['own']);
+  assert.equal(fs.existsSync(path.join(lane, 'settings.json')), false, 'permissions are the program\'s to give');
+
+  put(lane, path.join(notes, 'more.md'), 'from the turn');
+  assert.equal(read(paths.configDir, path.join(notes, 'more.md')), 'from the turn');
+  for (const dir of [paths.configDir, lane]) assert.equal(read(dir, 'projects/C--new/memory/MEMORY.md'), 'written on the lane');
+
+  put(paths.configDir, 'CLAUDE.md', 'new rules');
+  await ask('t2');
+  assert.equal(read(lane, 'CLAUDE.md'), 'new rules');
+
+  fs.rmSync(lane, { recursive: true });
+  assert.equal(read(paths.configDir, path.join(notes, 'MEMORY.md')), 'note', 'a removed lane takes no notes with it');
+});
+
+test('notes both sides wrote on one project are left as they are', needsFileBackend, async () => {
+  const lane = laneDir(paths, 'work');
+  for (const dir of [paths.configDir, lane]) {
+    fs.mkdirSync(path.join(dir, 'projects/C--repo/memory'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'projects/C--repo/memory/MEMORY.md'), dir);
+  }
+  await ask('t1');
+  for (const dir of [paths.configDir, lane]) assert.equal(fs.readFileSync(path.join(dir, 'projects/C--repo/memory/MEMORY.md'), 'utf8'), dir);
+});
+
 test('programs changing the file together all keep their lease', needsFileBackend, async () => {
   const works = Array.from({ length: 12 }, (_, index) => `ticket-${index}`);
   await Promise.all(works.map((work) => takeLease(paths, { program: 'kakka', work, turn: 't' }, now)));

@@ -91,6 +91,10 @@ What it touches:
 | The snapshot's three files | replaced only when the new login's email matches `meta.json`. `savedAt` is kept, so a renewal does not change the rotation order |
 | The live tokens and `oauthAccount` | replaced only when the renewed account is the live one, and written before the snapshot, so an interrupted renewal leaves the newer login to be picked up by the next switch |
 
+When a program borrows an account over MCP, that account's `lane/` folder gets a copy of your global `CLAUDE.md` and links
+to your project notes (`projects/<project>/memory`), skills, agents, commands, rules and output styles. A note written
+there is written in your own folder. Removing the account removes the links and leaves your files.
+
 The browser comes from `meta.json` → `browser` when set, and otherwise from the first of Chrome,
 Edge and Firefox found installed, opened in a private window. Claude Code starts it through the
 `BROWSER` variable. With none found, Claude Code prints the sign-in link to open by hand.

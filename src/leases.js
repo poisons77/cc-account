@@ -5,6 +5,7 @@ import { accountDir, listAccounts } from './accounts.js';
 import { fuelReport } from './fuelReport.js';
 import { readJsonOr, writeJsonAtomic } from './jsonFile.js';
 import { assertLaneServes, laneDir, laneStatus } from './lanes.js';
+import { shareWithLane } from './laneShare.js';
 import { withLock } from './lock.js';
 import { spending } from './trail.js';
 
@@ -127,6 +128,7 @@ export async function takeLease(paths, { program, work, turn, model = null, acco
     const chosen = held ?? chooseAccount(paths, { account, home: state.homes[work]?.account, model, now });
     if (chosen.refused) return chosen;
     const dir = laneDir(paths, chosen.account);
+    if (!held) shareWithLane(paths, dir);
     const lease = held ?? { program, work, turn, model, account: chosen.account, moved: session ? bringSession(paths, session, dir) : false };
     lease.endsAt = now + LEASE_SECS;
     if (!held) state.leases.push(lease);

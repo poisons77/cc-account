@@ -360,7 +360,7 @@ stdio MCP server, which ends with it:
 | Tool | Answer |
 |---|---|
 | `fuel` | How much to push now, in dollars of work per hour at API prices: `free` is how much more than now (below zero, slow down), `target` the pace that wastes nothing, `most` the fastest that never runs out, `push` how many times the present pace. Divide by your model's price for tokens. `pool` is the same on every machine that holds the same accounts, whose room counts once. A program that says what it is `taking` leaves less for the others. |
-| `take_account` | Somewhere to run one turn: cc-account chooses the account and answers with the `CLAUDE_CONFIG_DIR` to run `claude` with, so two programs can work on two accounts at once. Work stays on its account until that is full; a turn can also ask for one account by name. |
+| `take_account` | Somewhere to run one turn: cc-account chooses the account and answers with the `CLAUDE_CONFIG_DIR` to run `claude` with, so two programs can work on two accounts at once. That folder has your global `CLAUDE.md`, your notes on each project and your own skills and agents; settings and permissions are the program's to give. Work stays on its account until that is full; a turn can also ask for one account by name. |
 | `renew_account` | Keeps it while the turn runs: a lease ends by itself after five minutes. |
 | `give_back_account` | Ends it, with what the turn cost. From these costs `fuel` learns what your plan is worth in dollars; until then it answers from the plan's size, with `estimated: true`. |
 

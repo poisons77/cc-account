@@ -4,6 +4,13 @@ Every release since 0.4.0 is also on [GitHub Releases](https://github.com/poison
 and every release on npm as [`cc-account`](https://www.npmjs.com/package/cc-account). The plugin
 carries the same version: `/plugin update cc-account` to get it.
 
+## Unreleased
+
+**Fixed**
+
+- Work another program runs on a lent account now has your global `CLAUDE.md`, your notes on each project, and your own
+  skills, agents, commands, rules and output styles. A note written there is in your own sessions too.
+
 ## 0.18.2 - 2026-12-24
 
 **Fixed**
