@@ -4,6 +4,14 @@ Every release since 0.4.0 is also on [GitHub Releases](https://github.com/poison
 and every release on npm as [`cc-account`](https://www.npmjs.com/package/cc-account). The plugin
 carries the same version: `/plugin update cc-account` to get it.
 
+## 0.18.2 - 2026-12-24
+
+**Fixed**
+
+- A mail about a weekly reset no longer comes late or not at all. When one Gmail does not send it, the next one does at
+  once, and every open session, and every program connected over MCP, now looks each time whether a mail is due.
+- The mails carry no web address any more, and calmer subjects that all begin with `cc-account:`. Gmail had put one in spam.
+
 ## 0.18.1 - 2026-12-23
 
 **Changed**

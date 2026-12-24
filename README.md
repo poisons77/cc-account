@@ -313,7 +313,9 @@ An account about to need its reset brings three mails:
 A reset about to end unused, on an account used at least 10%, is announced five hours and half an hour before.
 
 A Gmail connected with `cc-account connect gmail-<account>` sends the mail, through a short run of `claude -p`
-that costs under a cent. Mails go out while Claude Code is open on this computer. `cc-account offer email off` ends them.
+that costs under a cent. With two connected, the one of another address sends, and the other steps in when it
+fails. Mails go out while Claude Code is open on this computer. To keep them out of spam, add a filter in your
+Gmail for `subject:"cc-account:"` with "Never send it to Spam". `cc-account offer email off` ends them.
 
 While an account has a free weekly reset waiting, its weekly switching limit is lifted to 99%: the reset
 gives the whole week back, so what the limit keeps aside would be lost. Once you take the reset, the

@@ -49,7 +49,7 @@ test('only the account about to be full is written about', () => {
 
 test('the first mail only announces, and says how the night goes', () => {
   const night = mailOf(due([account('work', 88)], at(23, 19), { work: at(24, 0) })[0], at(23, 19));
-  assert.equal(night.subject, 'work: in about 5 hours you will be called to press its free reset');
+  assert.equal(night.subject, 'cc-account: work needs its weekly reset in about 5 hours');
   assert.match(night.body, /happens in the night\. If you cannot press it then, leave it\. At 99% cc-account moves the work to another account by itself/);
   assert.doesNotMatch(night.body, /Where:/);
 
@@ -60,10 +60,13 @@ test('the first mail only announces, and says how the night goes', () => {
 
 test('the mails that call say where to press and how to tell cc-account', () => {
   const call = mailOf(due([account('work', 97)], at(23, 16, 30), { work: at(23, 17) })[0], at(23, 16, 30));
-  assert.equal(call.subject, 'work: press its free reset in about 30 minutes');
+  assert.equal(call.subject, 'cc-account: work is full in about 30 minutes, be ready to press its weekly reset');
   const full = mailOf(due([account('work', 99)], at(23, 17))[0], at(23, 17));
-  assert.equal(full.subject, 'work is at 99%: press its free reset now');
-  for (const { body } of [call, full]) assert.match(body, /claude\.ai, signed in as 'work'[^]*offer remove work weekly-reset/);
+  assert.equal(full.subject, 'cc-account: work is at 99%, time to press its weekly reset');
+  for (const { body } of [call, full]) {
+    assert.match(body, /the Claude website, signed in as 'work'[^]*offer remove work weekly-reset/);
+    assert.doesNotMatch(body, /\w\.\w/, 'no web address, which Gmail turns into a link');
+  }
 });
 
 test('a reset that ends before its account is full, or is still not pressed, is written about too', () => {
@@ -72,7 +75,7 @@ test('a reset that ends before its account is full, or is still not pressed, is 
   assert.deepEqual(stages([account('work', 60)], at(25, 15, 29), {}, { endAhead: at(25, 11) }), ['endCall']);
   assert.deepEqual(stages([account('work', 99)], at(25, 11), {}, { full: at(25, 9) }), [], 'asked for just now');
   assert.deepEqual(stages([account('work', 99)], at(25, 11), {}, { full: at(24, 9) }), ['endAhead']);
-  assert.equal(mailOf(due([account('work', 60)], at(25, 15, 29))[0], at(25, 15, 29)).subject, 'work: press its free reset now, it ends in about 30 minutes');
+  assert.equal(mailOf(due([account('work', 60)], at(25, 15, 29))[0], at(25, 15, 29)).subject, 'cc-account: time to press the weekly reset of work, it ends in about 30 minutes');
 });
 
 test('nothing is written about a reset that would give little or nothing back', () => {

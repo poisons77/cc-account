@@ -8,7 +8,7 @@ import { fuelReport } from './fuelReport.js';
 import { lastingPace, refreshAgents } from './agents.js';
 import { runMcpServer } from './mcpServer.js';
 import { addOffer, dropOffer, listOffers, WEEKLY_RESET } from './offers.js';
-import { mailFailure, resetEmail, sendTestMail, setResetEmail } from './resetMail.js';
+import { mailFailure, mailResets, resetEmail, sendTestMail, setResetEmail, startMails } from './resetMail.js';
 import { rotationOutlook, rotationQuestion } from './rotationConfig.js';
 import { resolvePaths } from './paths.js';
 import { readRotationState } from './rotationState.js';
@@ -632,6 +632,11 @@ try {
 
   case 'offer': {
     const [action, target, kind, date, time] = rest;
+    // Started in the background by startMails: nobody reads an answer.
+    if (flags.has('--send-due')) {
+      mailResets(paths);
+      break;
+    }
     if (!action) {
       const offers = listOffers(paths);
       if (offers.length === 0) console.log('No offers noted. Add one: cc-account offer add <name|all> weekly-reset 2026-12-25 15:59');
@@ -838,6 +843,7 @@ try {
       for (const { name: account, server } of laneTokens(paths)) renewAhead(paths, account, server);
       autoConnectDue(paths);
       if (hasLanes(paths)) wake(paths);
+      startMails(paths);
       const state = alerts(paths);
       console.log(
         JSON.stringify({

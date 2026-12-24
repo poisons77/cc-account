@@ -8,6 +8,7 @@ import { readJson, readJsonOr } from './jsonFile.js';
 import { parseLine, readLines } from './jsonLines.js';
 import { dollarsPerPercent, endLease, estimatedDollars, noteTake, readLeases, renewLease, takeLease } from './leases.js';
 import { publishOutlook } from './outlook.js';
+import { startMails } from './resetMail.js';
 import { readUsage, refreshUsage } from './usage.js';
 
 /**
@@ -127,6 +128,7 @@ async function fuelAnswer(paths, { model = null, program = null, taking, share =
   } catch {
     // The amount is owed whether or not a switch could be made; the next question tries it again.
   }
+  startMails(paths);
   const learned = dollarsPerPercent(readLeases(paths).costs, readUsage(paths));
   const price = learned ?? estimatedDollars(paths);
   if (taking !== undefined) await noteTake(paths, program, taking / price);

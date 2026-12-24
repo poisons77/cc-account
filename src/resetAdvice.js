@@ -81,11 +81,15 @@ function timeLeft(secs) {
   return `about ${Math.max(5, Math.round(secs / 300) * 5)} minutes`;
 }
 
-/** The mail for one reset: `{ subject, body }`. */
+/**
+ * The mail for one reset: `{ subject, body }`. No web address in it: Gmail turns one into a link through a
+ * redirect of its own, and with words such as "free" and "now" in the subject the mail reads as a trick
+ * and lands in spam.
+ */
 export function mailOf({ account, stage, used, at, until, night, moves }, now) {
   const left = timeLeft(at - now);
   const how = [
-    `Where: claude.ai, signed in as '${account}', Settings > Usage.`,
+    `Where: the Claude website, signed in as '${account}', Settings > Usage.`,
     `Once pressed, tell cc-account: /cc-account offer remove ${account} ${WEEKLY_RESET}`,
   ];
   const elsewhere = moves
@@ -93,28 +97,28 @@ export function mailOf({ account, stage, used, at, until, night, moves }, now) {
     : 'No other account has room then, so work stops until you press it.';
   const mails = {
     ahead: {
-      subject: `${account}: in ${left} you will be called to press its free reset`,
+      subject: `cc-account: ${account} needs its weekly reset in ${left}`,
       lines: [
         `Nothing to do now. '${account}' is at ${used}% of its week and will be full about ${when(at)}.`,
-        'You get a mail 30 minutes before, and one when it is time to press.',
+        'You get a mail 30 minutes before, and one when it is time to press its weekly reset.',
         ...(night ? [`This happens in the night. If you cannot press it then, ${moves ? 'leave it' : 'press it before you go to sleep'}. ${elsewhere}`] : []),
         ...(night && moves ? ['Press it when you are back, and tell cc-account.'] : []),
       ],
     },
     call: {
-      subject: `${account}: press its free reset in ${left}`,
+      subject: `cc-account: ${account} is full in ${left}, be ready to press its weekly reset`,
       lines: [`'${account}' is at ${used}% of its week. Be ready: one more mail comes at 99%, and then you press.`, ...how],
     },
     full: {
-      subject: `${account} is at ${used}%: press its free reset now`,
+      subject: `cc-account: ${account} is at ${used}%, time to press its weekly reset`,
       lines: [moves ? 'Work goes on with another account until you press it.' : 'No other account has room, so work waits for it.', ...how, `The reset ends ${when(until)}.`],
     },
     endAhead: {
-      subject: `${account}: its free reset ends in ${left}`,
+      subject: `cc-account: the weekly reset of ${account} ends in ${left}`,
       lines: [`It is not used yet, and '${account}' is at ${used}% of its week. You get one more mail 30 minutes before it ends, ${when(until)}.`],
     },
     endCall: {
-      subject: `${account}: press its free reset now, it ends in ${left}`,
+      subject: `cc-account: time to press the weekly reset of ${account}, it ends in ${left}`,
       lines: [`After ${when(until)} it is lost. '${account}' is at ${used}% of its week, which you get back.`, ...how],
     },
   };

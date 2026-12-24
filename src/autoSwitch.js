@@ -6,7 +6,7 @@ import { DEFAULT_GRACE, inRotation, modeOf, windowsOver } from './bars.js';
 import { fuelReport } from './fuelReport.js';
 import { takeLock } from './lock.js';
 import { FRESH_SECS, publishOutlook, rankAccounts, refreshReadings } from './outlook.js';
-import { mailResets } from './resetMail.js';
+import { startMails } from './resetMail.js';
 import { readLineConfig, rotationQuestion } from './rotationConfig.js';
 import { readRotationState, updateRotationState } from './rotationState.js';
 import { historyPath, readHistory } from './statusline/burn.js';
@@ -155,5 +155,5 @@ export async function keepUp(paths) {
   } finally {
     publishOutlook(paths);
   }
-  mailResets(paths);
+  startMails(paths);
 }
