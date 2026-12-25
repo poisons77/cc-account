@@ -10,6 +10,7 @@ carries the same version: `/plugin update cc-account` to get it.
 
 - Work another program runs on a lent account now has your global `CLAUDE.md`, your notes on each project, and your own
   skills, agents, commands, rules and output styles. A note written there is in your own sessions too.
+- The mails about a weekly reset no longer ask you to tell cc-account that you pressed it: it sees that by itself.
 
 ## 0.18.2 - 2026-12-24
 

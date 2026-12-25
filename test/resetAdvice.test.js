@@ -58,13 +58,14 @@ test('the first mail only announces, and says how the night goes', () => {
   assert.doesNotMatch(mailOf(due([account('work', 80)], at(23, 12), { work: at(23, 17) })[0], at(23, 12)).body, /night/);
 });
 
-test('the mails that call say where to press and how to tell cc-account', () => {
+test('the mails that call say where to press, and ask for nothing else', () => {
   const call = mailOf(due([account('work', 97)], at(23, 16, 30), { work: at(23, 17) })[0], at(23, 16, 30));
   assert.equal(call.subject, 'cc-account: work is full in about 30 minutes, be ready to press its weekly reset');
   const full = mailOf(due([account('work', 99)], at(23, 17))[0], at(23, 17));
   assert.equal(full.subject, 'cc-account: work is at 99%, time to press its weekly reset');
   for (const { body } of [call, full]) {
-    assert.match(body, /the Claude website, signed in as 'work'[^]*offer remove work weekly-reset/);
+    assert.match(body, /the Claude website, signed in as 'work'[^]*Nothing else to do: cc-account sees by itself/);
+    assert.doesNotMatch(body, /offer remove/);
     assert.doesNotMatch(body, /\w\.\w/, 'no web address, which Gmail turns into a link');
   }
 });

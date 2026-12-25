@@ -90,7 +90,7 @@ export function mailOf({ account, stage, used, at, until, night, moves }, now) {
   const left = timeLeft(at - now);
   const how = [
     `Where: the Claude website, signed in as '${account}', Settings > Usage.`,
-    `Once pressed, tell cc-account: /cc-account offer remove ${account} ${WEEKLY_RESET}`,
+    'Nothing else to do: cc-account sees by itself, within some minutes, that you pressed it.',
   ];
   const elsewhere = moves
     ? 'At 99% cc-account moves the work to another account by itself, without waiting for you.'
@@ -102,7 +102,7 @@ export function mailOf({ account, stage, used, at, until, night, moves }, now) {
         `Nothing to do now. '${account}' is at ${used}% of its week and will be full about ${when(at)}.`,
         'You get a mail 30 minutes before, and one when it is time to press its weekly reset.',
         ...(night ? [`This happens in the night. If you cannot press it then, ${moves ? 'leave it' : 'press it before you go to sleep'}. ${elsewhere}`] : []),
-        ...(night && moves ? ['Press it when you are back, and tell cc-account.'] : []),
+        ...(night && moves ? ['Press it when you are back.'] : []),
       ],
     },
     call: {
