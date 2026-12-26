@@ -43,7 +43,23 @@ function connectServers() {
   fs.writeFileSync(box.paths.configJson, JSON.stringify(config));
 }
 
-const hookRun = (input, ...args) => execFileSync(process.execPath, [bin, ...args], { encoding: 'utf8', input });
+test('the forecast names the speed of all accounts together, and the one of the account in use only without it', () => {
+  const at = Math.floor(Date.now() / 1000);
+  const text = (forecast) => {
+    fs.mkdirSync(path.dirname(box.paths.outlook), { recursive: true });
+    const published = { at, sustainable: 3, runsOutAt: at + 86400, resumesAt: at + 2 * 86400, ...forecast };
+    fs.writeFileSync(box.paths.outlook, JSON.stringify({ ranking: { at, accounts: [] }, forecast: published }));
+    return JSON.parse(run('check', '--json')).forecast.text;
+  };
+
+  const measured = text({ burn: 1.01, rate: 3.6, allowed: 3.5 });
+  assert.match(measured, /^All accounts together: 3\.6% of an account per hour of work; 3\.5% lasts\. At this pace every account runs out /);
+  assert.doesNotMatch(measured, /1\.01/);
+  assert.match(text({ burn: 1.01, rate: null, allowed: null }), /^Burning 1\.01x; 3 accounts sustain 3\.0x\. At this pace/);
+  assert.equal(text({ burn: null, rate: null, allowed: null }), '3 accounts in rotation; the current burn is not measured yet.');
+});
+
+const hookRun =(input, ...args) => execFileSync(process.execPath, [bin, ...args], { encoding: 'utf8', input });
 
 test('a starting session is told its connectors, and to browse through chrome-<account>', needsFileBackend, () => {
   login(box.paths, 'work@example.com');

@@ -11,6 +11,8 @@ carries the same version: `/plugin update cc-account` to get it.
 - Work another program runs on a lent account now has your global `CLAUDE.md`, your notes on each project, and your own
   skills, agents, commands, rules and output styles. A note written there is in your own sessions too.
 - The mails about a weekly reset no longer ask you to tell cc-account that you pressed it: it sees that by itself.
+- The forecast under the list of accounts shows the speed it is worked out from, that of all accounts together. It showed
+  the one of the account in use, which could look slow next to a stop.
 
 ## 0.18.2 - 2026-12-24
 

@@ -294,12 +294,21 @@ function verdictLabel(ranked) {
   return `  ${ranked.eligible ? 'usable' : (VERDICTS[ranked.reason] ?? ranked.reason)}`;
 }
 
+/** How fast the quota goes and how fast it may, or null before anything measured it. */
+function paceText({ rate, allowed, burn, sustainable }) {
+  // What all accounts spend together is what the stop is worked out from; `burn` is the live account's alone.
+  if (rate > 0 && typeof allowed === 'number') {
+    return `All accounts together: ${rate}% of an account per hour of work; ${allowed}% lasts.`;
+  }
+  if (typeof burn !== 'number') return null;
+  return `Burning ${burn.toFixed(2)}x; ${sustainable} accounts sustain ${sustainable.toFixed(1)}x.`;
+}
+
 /** The rotation's forecast for all accounts together, in one line. */
 function forecastLine(forecast) {
   if (!forecast) return null;
-  const sustain = `${forecast.sustainable} accounts sustain ${forecast.sustainable.toFixed(1)}x`;
-  if (typeof forecast.burn !== 'number') return `${sustain}; the current burn is not measured yet.`;
-  const pace = `Burning ${forecast.burn.toFixed(2)}x; ${sustain}.`;
+  const pace = paceText(forecast);
+  if (pace === null) return `${forecast.sustainable} accounts in rotation; the current burn is not measured yet.`;
   if (!forecast.runsOutAt) return `${pace} At this pace the quota lasts until the resets.`;
   const back = forecast.resumesAt ? `, back ${when(forecast.resumesAt)}` : '';
   return `${pace} At this pace every account runs out ${when(forecast.runsOutAt)}${back}.`;

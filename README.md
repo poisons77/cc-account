@@ -434,7 +434,7 @@ forecast for all of them, from what they used, the hours you work and the free w
 * work      me@company.com  [max]  weekly 8%, resets Sun 8 Nov 07:00  login expires in 7d
   personal  me@example.com  [max]  weekly 99%, resets Sun 1 Nov 23:00  login expires in 25d
 
-Burning 2.40x; 2 accounts sustain 2.0x. At this pace every account runs out Sat 7 Nov 14:00, back Sun 8 Nov 07:00.
+All accounts together: 2.9% of an account per hour of work; 2.4% lasts. At this pace every account runs out Sat 7 Nov 14:00, back Sun 8 Nov 07:00.
 ```
 
 With the plugin, when no account has quota left, every open session shows it in red above the
