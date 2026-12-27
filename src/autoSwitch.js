@@ -20,6 +20,7 @@ import { readUsage } from './usage.js';
  */
 // Readings right after a switch can still be the account's before it.
 const SETTLE_SECS = 2 * 60;
+const WEEK = 7 * 86400;
 // How long an account that could not be switched into is left alone.
 const RETRY_SECS = 5 * 60;
 const LOCK_STALE_MS = 60 * 1000;
@@ -46,7 +47,17 @@ const inGrace = (rotation, windows, now) => {
 };
 
 /**
- * What the readings ask for now: `move`, the switch to make, and `note`, what to write down about the
+ * The account to leave the live one for when its week started again since the last switch: the one the plan
+ * uses first, whose quota is lost sooner. Once a week starts nothing presses, so only a fresh reading is
+ * followed, and an account chosen by hand after the start stays.
+ */
+function sooner(report, live, usable, state, now) {
+  if (!live.week || live.week.resets - WEEK <= (state.switchedAt ?? 0)) return undefined;
+  return usable.find(({ name, readAt }) => name === report.account && now - (readAt ?? 0) <= FRESH_SECS);
+}
+
+/**
+ * What the readings ask for now:`move`, the switch to make, and `note`, what to write down about the
  * rotation. Either may be missing.
  */
 function judge(paths, rotation, now) {
@@ -96,18 +107,21 @@ function judge(paths, rotation, now) {
     [target] = usable;
   } else if (spent) {
     [target] = usable;
+  } else if (peers) {
+    target = sooner(report, live, usable, state, now);
   }
   if (!target) return { note };
 
   const age = target.readAt === null ? null : now - target.readAt;
-  if (peers && typeof rotation.askIfUnreadSecs === 'number' && (age === null || age > rotation.askIfUnreadSecs)) {
+  if (peers && spent && typeof rotation.askIfUnreadSecs === 'number' && (age === null || age > rotation.askIfUnreadSecs)) {
     note.ask = { reason: 'unread', on: live.name, name: target.name, readAt: target.readAt, at: now };
     return { note, event: ['ask', { reason: 'unread', on: live.name, target: target.name }] };
   }
   const unread = age === null || age > FRESH_SECS;
   const early = over.filter(({ room }) => room > 0).map(({ resets }) => resets);
   const until = early.length > 0 ? Math.max(...early) : null;
-  return { note, move: { from: live.name, to: target.name, back: !spent, email: state.email, unread, until, read: readingsOf(over) } };
+  const why = spent ? readingsOf(over) : peers ? 'new-week' : 'primary-free';
+  return { note, move: { from: live.name, to: target.name, back: !spent && !peers, newWeek: !spent && peers, email: state.email, unread, until, why } };
 }
 
 /** Switch when it is due. The move as `{ from, to, back, at }`, `back` for a return to the primary, or
@@ -129,7 +143,7 @@ export function switchIfDue(paths, now = Math.floor(Date.now() / 1000)) {
     if (event) logEvent(paths, rotation, ...event);
     if (!move) return null;
 
-    const { from, to, back, unread, until, read } = move;
+    const { from, to, back, newWeek, unread, until, why } = move;
     try {
       // Someone else signed in or switched to since: the readings are not about the live account.
       if (useAccount(paths, to, { onlyFrom: move.email ?? '' }).superseded) return null;
@@ -139,8 +153,8 @@ export function switchIfDue(paths, now = Math.floor(Date.now() / 1000)) {
       return null;
     }
     const moved = { from, to, back, at: now };
-    updateRotationState(paths, { moved: { ...moved, unread, until }, failed: null, ask: null });
-    logEvent(paths, rotation, 'switch', { from, to, read: read || 'primary-free' });
+    updateRotationState(paths, { moved: { ...moved, newWeek, unread, until }, failed: null, ask: null });
+    logEvent(paths, rotation, 'switch', { from, to, read: why });
     return moved;
   } finally {
     fs.rmSync(lock, { force: true });

@@ -294,6 +294,12 @@ function verdictLabel(ranked) {
   return `  ${ranked.eligible ? 'usable' : (VERDICTS[ranked.reason] ?? ranked.reason)}`;
 }
 
+/** What the last automatic switch did, and why. */
+function movedText({ from, to, back, newWeek }) {
+  if (newWeek) return `Switched to '${to}': its quota ends first, and '${from}' has started a new week.`;
+  return `Switched to '${to}': '${from}' ${back ? 'was the fallback' : 'reached its limit'}.`;
+}
+
 /** How fast the quota goes and how fast it may, or null before anything measured it. */
 function paceText({ rate, allowed, burn, sustainable }) {
   // What all accounts spend together is what the stop is worked out from; `burn` is the live account's alone.
@@ -861,7 +867,7 @@ try {
           hold: state.hold && { ...state.hold, text: holdText(state.hold) },
           forecast: state.forecast && { ...state.forecast, text: forecastLine(state.forecast) },
           offers: state.offers.map((offer) => ({ ...offer, text: offerText(offer) })),
-          moved: state.moved && { ...state.moved, text: `Switched to '${state.moved.to}': '${state.moved.from}' ${state.moved.back ? 'was the fallback' : 'reached its limit'}.` },
+          moved: state.moved && { ...state.moved, text: movedText(state.moved) },
           question: state.question && { ...state.question, text: questionText(state.question) },
         }),
       );

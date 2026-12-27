@@ -70,6 +70,27 @@ test('at its limit the live account is left for the one the plan uses next, and 
   assert.equal(alerts(paths, (now + 600) * 1000).moved, null);
 });
 
+test('an account whose week starts again is left for the one that ends first, once', options, () => {
+  // The last switch was 600 seconds ago.
+  const restarted = 7 * DAY - 300;
+  readings({ work: [0, 7 * DAY - 900], home: [20, 5 * DAY], spare: [1, 2 * DAY] });
+  assert.equal(switchIfDue(paths, now), null, 'chosen after its week had started');
+  readings({ work: [0, restarted], home: [95, 5 * DAY], spare: [95, 2 * DAY] });
+  assert.equal(switchIfDue(paths, now), null, 'the others are full');
+  readings({ work: [0, restarted], home: [20, 5 * DAY], spare: [1, 2 * DAY] }, 3600);
+  assert.equal(switchIfDue(paths, now), null, 'the others were read too long ago');
+
+  readings({ work: [0, restarted], home: [20, 5 * DAY], spare: [1, 2 * DAY] });
+  assert.deepEqual(switchIfDue(paths, now), { from: 'work', to: 'spare', back: false, at: now });
+  assert.equal(readRotationState(paths).moved.newWeek, true);
+  assert.equal(live(), 'spare@example.com');
+
+  useAccount(paths, 'work');
+  now += 600;
+  readings({ work: [2, restarted - 600], home: [20, 5 * DAY], spare: [1, 2 * DAY] });
+  assert.equal(switchIfDue(paths, now), null, 'chosen by hand since');
+});
+
 test('nothing moves with the rotation off or unset, or right after a switch', options, () => {
   readings({ work: [95, 3 * DAY], home: [20, 5 * DAY], spare: [20, 2 * DAY] });
   rotation({ enabled: false, accounts: ['work', 'home'], buckets: { seven_day: 90 } });
@@ -90,7 +111,7 @@ test('a question the rotation stopped on is left for the person, until the accou
   assert.equal(switchIfDue(paths, now), null);
   assert.equal(ask().on, 'work');
 
-  readings({ work: [2, 7 * DAY], home: [20, 5 * DAY], spare: [20, 2 * DAY] });
+  readings({ work: [2, 3 * DAY], home: [20, 5 * DAY], spare: [20, 2 * DAY] });
   assert.equal(switchIfDue(paths, now), null);
   assert.equal(ask(), null);
 });

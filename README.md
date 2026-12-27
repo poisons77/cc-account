@@ -341,7 +341,8 @@ their accounts, and the MCP `fuel` tool answers for the Claude accounts alone.
 ### Automatic switching
 
 With a rotation set in `/cc-account config`, the live account is left for the next one of the plan when it
-reaches its limit, and every open session is told. A background check decides this on the newest reading of
+reaches its limit, and every open session is told. It is also left when its week starts again while another
+account's quota ends sooner; an account you choose after that stays. A background check decides this on the newest reading of
 each account. The status line starts it within half a minute of the limit; once an account has a lane, a session
 with the plugin, headless included, starts it about every five minutes; and a program connected over MCP does
 each time it asks `fuel`. With none of them running, nothing switches.

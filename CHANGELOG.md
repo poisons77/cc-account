@@ -13,6 +13,8 @@ carries the same version: `/plugin update cc-account` to get it.
 - The mails about a weekly reset no longer ask you to tell cc-account that you pressed it: it sees that by itself.
 - The forecast under the list of accounts shows the speed it is worked out from, that of all accounts together. It showed
   the one of the account in use, which could look slow next to a stop.
+- When the account in use starts a new week, work moves to the account whose quota ends first. It stayed where it was
+  until the next limit, and the week about to end was lost.
 
 ## 0.18.2 - 2026-12-24
 
