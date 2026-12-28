@@ -5,7 +5,7 @@ import { afterEach, beforeEach, test } from 'node:test';
 import { setTimeout as sleep } from 'node:timers/promises';
 
 import { alerts } from '../src/alerts.js';
-import { mailFailure, mailResets, resetEmail, sendTestMail, setResetEmail, startMails } from '../src/resetMail.js';
+import { mailFailure, sendDueMails, resetEmail, sendTestMail, setResetEmail, startMails } from '../src/resetMail.js';
 import { publishOutlook } from '../src/outlook.js';
 import { updateRotationState } from '../src/rotationState.js';
 import { readJson, sandbox, savedAccount } from './helpers.js';
@@ -55,7 +55,7 @@ afterEach(() => {
 
 test('without an address nothing is sent', () => {
   setUp(week(99));
-  mailResets(paths, NOON);
+  sendDueMails(paths, NOON);
   assert.deepEqual(mails(), []);
 });
 
@@ -75,8 +75,8 @@ test('an address needs a connected Gmail, and one of another address sends', () 
 test('a full account is mailed about once', () => {
   setUp(week(99));
   setResetEmail(paths, TO);
-  mailResets(paths, NOON);
-  mailResets(paths, NOON + 300);
+  sendDueMails(paths, NOON);
+  sendDueMails(paths, NOON + 300);
   assert.deepEqual(mails().map(({ subject }) => subject), ['cc-account: work is at 99%, time to press its weekly reset']);
   assert.match(mails()[0].body, /Work goes on with another account until you press it/);
 });
@@ -85,7 +85,7 @@ test('where one Gmail does not send, the next one does at once', () => {
   setUp(week(99));
   setResetEmail(paths, TO);
   process.env.FAKE_MAIL_FAILS = 'gmail-personal';
-  mailResets(paths, NOON);
+  sendDueMails(paths, NOON);
   assert.equal(mails().length, 1);
   assert.equal(mailFailure(paths), null);
 });
@@ -94,12 +94,12 @@ test('a mail no Gmail sent is tried again after three minutes, and what went wro
   setUp(week(99));
   setResetEmail(paths, TO);
   process.env.FAKE_MAIL_FAILS = 'gmail-personal gmail-work';
-  mailResets(paths, NOON);
+  sendDueMails(paths, NOON);
   assert.match(mailFailure(paths).why, /gmail-personal did not send it\. It said: Not sent\. gmail-work did not send it/);
   delete process.env.FAKE_MAIL_FAILS;
-  mailResets(paths, NOON + 60);
+  sendDueMails(paths, NOON + 60);
   assert.deepEqual(mails(), []);
-  mailResets(paths, NOON + 181);
+  sendDueMails(paths, NOON + 181);
   assert.equal(mails().length, 1);
   assert.deepEqual(readJson(paths.resetMails).failed, null);
 });
@@ -117,10 +117,20 @@ test('a due mail is sent by a process of its own, and nothing starts when none i
   assert.equal(startMails(paths, now), false, 'sent already');
 });
 
+test('a login about to end is written about once', { skip: process.platform === 'darwin' && 'the live login is in the Keychain on macOS' }, () => {
+  setUp(week(40));
+  setResetEmail(paths, TO);
+  write(path.join(paths.store, 'personal', '.credentials.json'), { claudeAiOauth: { refreshTokenExpiresAt: (NOON + 2 * DAY) * 1000 } });
+  sendDueMails(paths, NOON);
+  sendDueMails(paths, NOON + 300);
+  assert.equal(mails().length, 1);
+  assert.match(mails()[0].subject, /the login of personal ends/);
+});
+
 test('a full 5-hour window asks for no weekly reset', () => {
   setUp({ five_hour: { used: 97, resets: NOON + 3600 }, ...week(40) });
   setResetEmail(paths, TO);
-  mailResets(paths, NOON);
+  sendDueMails(paths, NOON);
   assert.deepEqual(mails(), []);
   assert.deepEqual(alerts(paths, NOON * 1000).offers, []);
 });

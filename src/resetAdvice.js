@@ -17,7 +17,8 @@ const EVENING = 19;
 const WORTH_PERCENT = 10;
 
 const hourOf = (secs) => new Date(secs * 1000).getHours();
-const isNight = (secs) => hourOf(secs) >= NIGHT_FROM || hourOf(secs) < NIGHT_UNTIL;
+/** Whether people sleep at this moment. */
+export const isNight = (secs) => hourOf(secs) >= NIGHT_FROM || hourOf(secs) < NIGHT_UNTIL;
 
 /** `hour` o'clock on the day of `secs`, or on the one before. */
 function clockOf(secs, hour, daysBefore = 0) {

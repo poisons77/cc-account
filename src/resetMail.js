@@ -6,17 +6,21 @@ import { fileURLToPath } from 'node:url';
 
 import { listAccounts, runClaude } from './accounts.js';
 import { connectedServers } from './connectors.js';
+import { usesKeychain } from './credentials.js';
 import { fuelReport } from './fuelReport.js';
 import { readJsonOr, writeJsonAtomic } from './jsonFile.js';
+import { expiringLogins } from './lanes.js';
 import { takeLock } from './lock.js';
+import { dueLoginMails } from './loginAdvice.js';
 import { dueAdvice, keyOf, mailOf } from './resetAdvice.js';
 import { rotationOutlook } from './rotationConfig.js';
+import { readRotationState } from './rotationState.js';
 
 /**
- * The mail that tells the person to press a free reset. cc-account holds no mail password: a one-off
- * `claude -p`, given nothing but the send tool of a connected Gmail, sends the finished text.
+ * The mails about what only the person can do: press a free reset, sign in again. cc-account holds no mail
+ * password: a one-off `claude -p`, given nothing but the send tool of a connected Gmail, sends the finished text.
  *
- * `paths.resetMails` holds `sent`, the stages written about by reset (see `keyOf`), and `failed`,
+ * `paths.resetMails` holds `sent`, the stages written about by reset or login (see their `keyOf`), and `failed`,
  * `{ at, why }` of the sending that did not work.
  */
 const ADDRESS = /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/;
@@ -129,17 +133,21 @@ export function sendTestMail(paths) {
   return send(paths, {
     to: [to],
     subject: 'cc-account will write to you here',
-    body: 'This is a test. When an account is about to need its free weekly reset, a mail comes some hours before, one 30 minutes before, and one when it is time to press.',
+    body: 'This is a test. When an account is about to need its free weekly reset, a mail comes some hours before, one 30 minutes before, and one when it is time to press. A login about to end is announced three days before and on its last day.',
   });
 }
 
-/** The mails to send now; none without an address, or shortly after a sending that failed. */
+/** The mails to send now, as `{ key, stage, subject, body }`; none without an address, or shortly after a sending that failed. */
 function dueMails(paths, now) {
   if (!resetEmail(paths)) return [];
   const { sent, failed } = readMails(paths);
   if (failed && now - failed.at < RETRY_SECS) return [];
   const outlook = rotationOutlook(paths, now);
-  return dueAdvice({ accounts: fuelReport(paths, { now }).accounts, outlook: outlook && { ranking: outlook.accounts, forecast: outlook.forecast }, sent, now });
+  const advice = dueAdvice({ accounts: fuelReport(paths, { now }).accounts, outlook: outlook && { ranking: outlook.accounts, forecast: outlook.forecast }, sent, now });
+  return [
+    ...advice.map((one) => ({ key: keyOf(one.account, one.until), stage: one.stage, ...mailOf(one, now) })),
+    ...dueLoginMails({ logins: expiringLogins(paths, readRotationState(paths).email ?? null, now * 1000), canRenew: !usesKeychain(), sent, now }),
+  ];
 }
 
 const unixNow = () => Math.floor(Date.now() / 1000);
@@ -161,27 +169,26 @@ export function startMails(paths, now = unixNow()) {
   }
 }
 
-/** Write to the person about the free resets due now. Never throws: the next round tries again. */
-export function mailResets(paths, now = unixNow()) {
+/** Write to the person about what is due now. Never throws: the next round tries again. */
+export function sendDueMails(paths, now = unixNow()) {
   const lock = `${paths.resetMails}.lock`;
   let held = false;
   try {
     if (dueMails(paths, now).length === 0) return;
     held = takeLock(lock, LOCK_STALE_MS);
     // Another process may have written it while this one looked.
-    const advice = held ? dueMails(paths, now) : [];
+    const mails = held ? dueMails(paths, now) : [];
 
-    for (const one of advice) {
+    for (const { key, stage, subject, body } of mails) {
       const { sent } = readMails(paths);
       try {
-        send(paths, { to: [resetEmail(paths)], ...mailOf(one, now) });
+        send(paths, { to: [resetEmail(paths)], subject, body });
       } catch (error) {
         writeJsonAtomic(paths.resetMails, { sent, failed: { at: now, why: error.message } });
         return;
       }
       const kept = Object.fromEntries(Object.entries(sent).filter(([, stages]) => now - Math.max(...Object.values(stages)) < KEEP_SECS));
-      const key = keyOf(one.account, one.until);
-      kept[key] = { ...kept[key], [one.stage]: now };
+      kept[key] = { ...kept[key], [stage]: now };
       writeJsonAtomic(paths.resetMails, { sent: kept, failed: null });
     }
   } catch {

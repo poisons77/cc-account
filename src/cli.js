@@ -8,14 +8,14 @@ import { fuelReport } from './fuelReport.js';
 import { lastingPace, refreshAgents } from './agents.js';
 import { runMcpServer } from './mcpServer.js';
 import { addOffer, dropOffer, listOffers, WEEKLY_RESET } from './offers.js';
-import { mailFailure, mailResets, resetEmail, sendTestMail, setResetEmail, startMails } from './resetMail.js';
+import { mailFailure, resetEmail, sendDueMails, sendTestMail, setResetEmail, startMails } from './resetMail.js';
 import { rotationOutlook, rotationQuestion } from './rotationConfig.js';
 import { resolvePaths } from './paths.js';
 import { readRotationState } from './rotationState.js';
 import { applySetting, describeSettings } from './settings.js';
 import { usesKeychain } from './credentials.js';
 import { readJsonOr } from './jsonFile.js';
-import { assertLaneServes, ensureLane, expiringLanes, laneDir, laneHeaders, renewAhead } from './lanes.js';
+import { assertLaneServes, ensureLane, expiringLogins, laneDir, laneHeaders, renewAhead } from './lanes.js';
 import { chromeServer, runChromeStarter } from './chromeStarter.js';
 import { confinedTo } from './paths.js';
 import { hasLanes, readUsage, refreshUsage } from './usage.js';
@@ -43,7 +43,6 @@ import {
   addAccount,
   authStatus,
   EXPIRY_WARNING_MS,
-  expiringAccounts,
   findByEmail,
   listAccounts,
   loggedInEmail,
@@ -161,9 +160,6 @@ const expiryWarning = (account) =>
   (canRenew
     ? `Renew: ${renewCommand(account)}`
     : `Sign in as ${account.meta.email} with /login, then: cc-account save ${account.name}`);
-
-/** Every login close to its end: the saved accounts' and the lanes'. */
-const expiringLogins = (activeEmail) => [...expiringAccounts(paths, activeEmail), ...expiringLanes(paths)];
 
 /** Announce the browser a login is about to open. `email` is unset when adding a new account. */
 function announceLogin(browser, email) {
@@ -371,7 +367,7 @@ function lane(target) {
  * else - a scheduled switch, the slash command - the warning carries the command instead.
  */
 async function offerRenewals(activeEmail) {
-  const due = expiringLogins(activeEmail);
+  const due = expiringLogins(paths, activeEmail);
   const interactive = canRenew && process.stdin.isTTY && process.stdout.isTTY;
 
   if (!interactive) {
@@ -650,7 +646,7 @@ try {
     const [action, target, kind, date, time] = rest;
     // Started in the background by startMails: nobody reads an answer.
     if (flags.has('--send-due')) {
-      mailResets(paths);
+      sendDueMails(paths);
       break;
     }
     if (!action) {
@@ -875,7 +871,7 @@ try {
       break;
     }
     if (!flags.has('--hook')) {
-      const due = expiringLogins(loggedInEmail(authStatus()));
+      const due = expiringLogins(paths, loggedInEmail(authStatus()));
       if (due.length === 0) console.log(`No login expires within ${WARNING_DAYS} days.`);
       for (const account of due) console.log(`! ${expiryWarning(account)}`);
       break;
@@ -885,7 +881,7 @@ try {
     try {
       const activeEmail = loggedInEmail(authStatus());
       publishLogins(paths, activeEmail);
-      const due = expiringLogins(activeEmail);
+      const due = expiringLogins(paths, activeEmail);
       if (due.length > 0) console.log(JSON.stringify(hookOutput(due)));
     } catch {
       /* a missing warning costs less than a broken session start */

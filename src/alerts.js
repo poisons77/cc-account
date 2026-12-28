@@ -1,6 +1,6 @@
-import { expiringAccounts, expiryLevel } from './accounts.js';
+import { expiryLevel } from './accounts.js';
 import { fuelReport } from './fuelReport.js';
-import { expiringLanes } from './lanes.js';
+import { expiringLogins } from './lanes.js';
 import { WEEKLY_RESET } from './offers.js';
 import { holdOf, rotationOutlook, rotationQuestion } from './rotationConfig.js';
 import { readRotationState } from './rotationState.js';
@@ -51,15 +51,13 @@ export function alerts(paths, now = Date.now()) {
   const outlook = rotationOutlook(paths, Math.floor(now / 1000));
   const live = readRotationState(paths);
   return {
-    logins: [
-      ...expiringAccounts(paths, live.email ?? null, now).map(({ name, meta, expiresAt }) => ({
-        name,
-        meta,
-        expiresAt,
-        level: expiryLevel(expiresAt, now),
-      })),
-      ...expiringLanes(paths, now),
-    ],
+    logins: expiringLogins(paths, live.email ?? null, now).map(({ name, meta, expiresAt, lane }) => ({
+      name,
+      meta,
+      expiresAt,
+      level: expiryLevel(expiresAt, now),
+      ...(lane && { lane }),
+    })),
     hold: outlook && holdOf(outlook.accounts, Math.floor(now / 1000)),
     forecast: outlook?.forecast ?? null,
     offers: dueOffers(paths, Math.floor(now / 1000)),

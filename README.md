@@ -68,7 +68,7 @@ Restart the session; the command registers at startup:
 
 The plugin also checks every saved login when a session starts, and names any that expire within
 three days. Such a login also stays in yellow above the prompt of every open session, and in red in its
-last hour, until it is renewed.
+last hour, until it is renewed. With `cc-account offer email <address>` a mail says it too.
 
 With the npm install alone, a command file of your own gives `/cc-account` in every project.
 Save this as `~/.claude/commands/cc-account.md`:
@@ -313,6 +313,7 @@ An account about to need its reset brings three mails:
 3. At 99%: press it now.
 
 A reset about to end unused, on an account used at least 10%, is announced five hours and half an hour before.
+The same address gets a mail three days before a login ends, and one on its last day.
 
 A Gmail connected with `cc-account connect gmail-<account>` sends the mail, through a short run of `claude -p`
 that costs under a cent. With two connected, the one of another address sends, and the other steps in when it

@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url';
 import {
   accountDir,
   browserLogin,
+  expiringAccounts,
   expiryLevel,
   listAccounts,
   refuseOnKeychain,
@@ -62,6 +63,9 @@ export const expiringLanes = (paths, now = Date.now()) =>
     const level = lane && expiryLevel(lane.expiresAt, now);
     return level ? [{ name, meta, expiresAt: lane.expiresAt, level, lane: true }] : [];
   });
+
+/** Every login close to its end, or past it: the saved accounts' and the lanes'. */
+export const expiringLogins = (paths, activeEmail, now = Date.now()) => [...expiringAccounts(paths, activeEmail, now), ...expiringLanes(paths, now)];
 
 /**
  * An account name goes into the commands every session runs for its connectors, through a shell,
