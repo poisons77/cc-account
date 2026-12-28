@@ -2,37 +2,37 @@ import { createHash } from 'node:crypto';
 import path from 'node:path';
 
 import { accountDir } from './accounts.js';
-import { switchIfDue } from './autoSwitch.js';
+import { ACCOUNT_TOOLS, accountHandlers } from './accountTools.js';
 import { fuelReport } from './fuelReport.js';
 import { readJson, readJsonOr } from './jsonFile.js';
 import { parseLine, readLines } from './jsonLines.js';
 import { boostNow, dollarsPerPercent, endLease, estimatedDollars, noteTake, readLeases, renewLease, takeLease } from './leases.js';
-import { publishOutlook } from './outlook.js';
-import { startMails } from './resetMail.js';
+import { statusReport, warningsOf } from './statusReport.js';
+import { number, object, problemWith, text } from './toolSchema.js';
+import { bringUpToDate } from './upkeep.js';
 import { readUsage, refreshUsage } from './usage.js';
 
 /**
- * `cc-account mcp`: the one way other programs ask cc-account. A stdio MCP server the program starts
- * and that ends with it, so nothing keeps running. A client subscribed to the fuel resource is told
- * when the answer changes enough to act on.
+ * `cc-account mcp`: the one way other programs and agents ask cc-account. A stdio MCP server the program
+ * starts and that ends with it, so nothing keeps running. A client subscribed to a resource is told
+ * when its answer changes enough to act on.
  */
 const { version } = readJson(new URL('../package.json', import.meta.url));
 const PROTOCOLS = ['2025-11-25', '2025-06-18', '2025-03-26', '2024-11-05'];
 const FUEL_URI = 'cc-account://fuel';
-const LOOK_EVERY_MS = 60 * 1000;
+const STATUS_URI = 'cc-account://status';
+const EVERY_MINUTE_MS = 60 * 1000;
 // How far `free` moves, as a part of `target`, before subscribers hear of it.
 const WORTH_TELLING = 0.1;
 
-const text = (description) => ({ type: 'string', minLength: 1, maxLength: 200, description });
-const number = (description, limits = {}) => ({ type: 'number', description, ...limits });
 const WORK = {
   work: text('Your own name for the piece of work, the same for all its turns.'),
   turn: text('Your own id for this turn. The same work and turn always mean the same lease.'),
 };
-const object = (properties, required = []) => ({ type: 'object', properties, required });
 const LEASE_ANSWER = object({ granted: { type: 'boolean' }, refused: { type: 'string' }, text: { type: 'string' } });
 
 const TOOLS = [
+  ...ACCOUNT_TOOLS,
   {
     name: 'fuel',
     description:
@@ -94,17 +94,22 @@ const TOOLS = [
   },
 ];
 
-/** What is wrong with a tool's arguments, or null: required ones there, each of its type and limits. */
-function problemWith(schema, args) {
-  for (const key of schema.required) if (args[key] === undefined) return `'${key}' is missing.`;
-  for (const [key, value] of Object.entries(args)) {
-    const wanted = schema.properties[key];
-    if (!wanted) return `'${key}' is not an argument of this tool.`;
-    if (typeof value !== wanted.type) return `'${key}' must be a ${wanted.type}.`;
-    if (wanted.type === 'string' && (value.length < wanted.minLength || value.length > wanted.maxLength)) return `'${key}' must have 1 to ${wanted.maxLength} characters.`;
-    if (wanted.type === 'number' && !(value >= (wanted.minimum ?? -Infinity) && value <= (wanted.maximum ?? Infinity))) return `'${key}' is out of range.`;
+const INSTRUCTIONS =
+  "cc-account looks after the person's AI accounts on this computer and moves Claude Code to the next account when one is " +
+  'used up. Use `status` when they ask about limits, quota or accounts, and before long work. Use `switch_account`, ' +
+  '`renew_login` and `change_setting` when they ask for it. `fuel` and the tools that take, renew and give back an account ' +
+  'are for programs that start agents themselves.';
+
+/** What an agent is told when it connects: what the tools are for, and what its person should hear now. */
+function instructionsFor(paths) {
+  let warnings = [];
+  try {
+    warnings = warningsOf(paths).filter(({ level }) => level !== 'info');
+  } catch {
+    // A connection never fails for a warning; `status` says what is wrong.
   }
-  return null;
+  if (warnings.length === 0) return INSTRUCTIONS;
+  return `${INSTRUCTIONS}\n\nTell the person in your first reply:\n${warnings.map((warning) => `- ${warning.text}`).join('\n')}`;
 }
 
 /**
@@ -121,14 +126,7 @@ function poolOf(paths, accounts) {
 /** How much another program can push, in dollars per hour. Accounts stay out of it: choosing one is ours. */
 async function fuelAnswer(paths, { model = null, program = null, taking, share = 1 } = {}) {
   if (taking !== undefined && !program) throw new Error("'taking' needs 'program'.");
-  await refreshUsage(paths);
-  try {
-    switchIfDue(paths);
-    publishOutlook(paths);
-  } catch {
-    // The amount is owed whether or not a switch could be made; the next question tries it again.
-  }
-  startMails(paths);
+  await bringUpToDate(paths);
   const learned = dollarsPerPercent(readLeases(paths).costs, readUsage(paths));
   const price = (learned ?? estimatedDollars(paths)) * boostNow(paths);
   if (taking !== undefined) await noteTake(paths, program, taking / price);
@@ -150,7 +148,7 @@ async function fuelAnswer(paths, { model = null, program = null, taking, share =
   };
 }
 
-const HANDLERS = {
+const PROGRAM_HANDLERS = {
   fuel: fuelAnswer,
   take_account: async (paths, args) => {
     await refreshUsage(paths);
@@ -160,33 +158,77 @@ const HANDLERS = {
   give_back_account: endLease,
 };
 
-/** Whether a program would act differently on `next` than on `last`. */
-const worthTelling = (last, next) =>
-  (last.freeAt === null) !== (next.freeAt === null) ||
-  (last.free === null) !== (next.free === null) ||
-  Math.abs((last.free ?? last.target) - (next.free ?? next.target)) >= WORTH_TELLING * Math.max(last.target, next.target, 1);
+const toldBy = ({ accounts, warnings }) => JSON.stringify([accounts.find(({ active }) => active)?.name, warnings.map((warning) => warning.text)]);
 
-/** Serve one client until its input ends. */
-export function runMcpServer(paths, { input, output, lookEveryMs = LOOK_EVERY_MS }) {
+/**
+ * What a client can subscribe to, by address: the tool that gives the answer, `look`, a quick reading of it, and
+ * `changed`, whether anyone would act differently on the next reading than on the last.
+ */
+const RESOURCES = {
+  [FUEL_URI]: {
+    tool: 'fuel',
+    look: fuelAnswer,
+    changed: (last, next) =>
+      (last.freeAt === null) !== (next.freeAt === null) ||
+      (last.free === null) !== (next.free === null) ||
+      Math.abs((last.free ?? last.target) - (next.free ?? next.target)) >= WORTH_TELLING * Math.max(last.target, next.target, 1),
+  },
+  [STATUS_URI]: {
+    tool: 'status',
+    // The other agents' programs are started for a question, not to keep watch.
+    look: async (paths) => {
+      await bringUpToDate(paths);
+      return statusReport(paths, { agents: false });
+    },
+    changed: (last, next) => toldBy(last) !== toldBy(next),
+  },
+};
+
+const resourceAt = (uri) => {
+  if (!Object.hasOwn(RESOURCES, uri ?? '')) throw Object.assign(new Error(`Unknown resource '${uri}'.`), { code: -32002 });
+  return RESOURCES[uri];
+};
+
+/** Serve one client until its input ends. `everyMinute` is run at once and each minute after; `run` starts cc-account. */
+export function runMcpServer(paths, { input, output, lookEveryMs = EVERY_MINUTE_MS, everyMinute = null, run }) {
   return new Promise((resolve) => {
     const send = (message) => output.write(`${JSON.stringify({ jsonrpc: '2.0', ...message })}\n`);
-    let told = null;
-    let timer = null;
+    const handlers = { ...PROGRAM_HANDLERS, ...accountHandlers({ run }) };
+    // The address of each resource the client follows, with its timer and the reading it was last told of.
+    const followed = new Map();
     let pending = 0;
     let ended = false;
     const settle = () => {
       if (ended && pending === 0) resolve();
     };
 
-    async function look() {
+    const keepGoing = () => {
       try {
-        const next = await fuelAnswer(paths);
-        if (told && worthTelling(told, next)) send({ method: 'notifications/resources/updated', params: { uri: FUEL_URI } });
-        else if (told) return;
-        told = next;
+        everyMinute();
+      } catch {
+        // A file being replaced: the next minute finds it.
+      }
+    };
+    const minutes = everyMinute && setInterval(keepGoing, EVERY_MINUTE_MS);
+    if (everyMinute) keepGoing();
+
+    async function look(uri) {
+      const { look: read, changed } = RESOURCES[uri];
+      try {
+        const next = await read(paths);
+        const entry = followed.get(uri);
+        if (!entry) return;
+        if (entry.told && changed(entry.told, next)) send({ method: 'notifications/resources/updated', params: { uri } });
+        else if (entry.told) return;
+        entry.told = next;
       } catch {
         // A file being replaced or a busy lock: the next look finds it.
       }
+    }
+
+    function unfollow(uri) {
+      clearInterval(followed.get(uri)?.timer);
+      followed.delete(uri);
     }
 
     async function callTool({ name, arguments: args = {} } = {}) {
@@ -196,7 +238,7 @@ export function runMcpServer(paths, { input, output, lookEveryMs = LOOK_EVERY_MS
       const problem = problemWith(tool.inputSchema, args);
       if (problem) return failed(problem);
       try {
-        const answer = await HANDLERS[name](paths, args);
+        const answer = await handlers[name](paths, args);
         return { content: [{ type: 'text', text: JSON.stringify(answer) }], structuredContent: answer };
       } catch (error) {
         return failed(error.message);
@@ -208,27 +250,29 @@ export function runMcpServer(paths, { input, output, lookEveryMs = LOOK_EVERY_MS
         protocolVersion: PROTOCOLS.includes(protocolVersion) ? protocolVersion : PROTOCOLS[1],
         capabilities: { tools: {}, resources: { subscribe: true } },
         serverInfo: { name: 'cc-account', version },
+        instructions: instructionsFor(paths),
       }),
       ping: () => ({}),
       'tools/list': () => ({ tools: TOOLS }),
       'tools/call': callTool,
-      'resources/list': () => ({ resources: [{ uri: FUEL_URI, name: 'fuel', description: 'The answer of the fuel tool.', mimeType: 'application/json' }] }),
+      'resources/list': () => ({
+        resources: Object.entries(RESOURCES).map(([uri, { tool }]) => ({ uri, name: tool, description: `The answer of the ${tool} tool.`, mimeType: 'application/json' })),
+      }),
       'resources/templates/list': () => ({ resourceTemplates: [] }),
       'resources/read': async ({ uri } = {}) => {
-        if (uri !== FUEL_URI) throw Object.assign(new Error(`Unknown resource '${uri}'.`), { code: -32002 });
-        return { contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(await fuelAnswer(paths)) }] };
+        const { tool } = resourceAt(uri);
+        return { contents: [{ uri, mimeType: 'application/json', text: JSON.stringify(await handlers[tool](paths, {})) }] };
       },
-      'resources/subscribe': () => {
-        if (!timer) {
-          void look();
-          timer = setInterval(look, lookEveryMs);
+      'resources/subscribe': ({ uri } = {}) => {
+        resourceAt(uri);
+        if (!followed.has(uri)) {
+          followed.set(uri, { told: null, timer: setInterval(look, lookEveryMs, uri) });
+          void look(uri);
         }
         return {};
       },
-      'resources/unsubscribe': () => {
-        clearInterval(timer);
-        timer = null;
-        told = null;
+      'resources/unsubscribe': ({ uri } = {}) => {
+        unfollow(uri);
         return {};
       },
     };
@@ -257,7 +301,8 @@ export function runMcpServer(paths, { input, output, lookEveryMs = LOOK_EVERY_MS
       },
       () => {
         ended = true;
-        clearInterval(timer);
+        clearInterval(minutes);
+        for (const uri of [...followed.keys()]) unfollow(uri);
         settle();
       },
     );

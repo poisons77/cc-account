@@ -2,7 +2,6 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import { listAccounts, runClaude } from './accounts.js';
 import { connectedServers } from './connectors.js';
@@ -15,6 +14,7 @@ import { dueLoginMails } from './loginAdvice.js';
 import { dueAdvice, keyOf, mailOf } from './resetAdvice.js';
 import { rotationOutlook } from './rotationConfig.js';
 import { readRotationState } from './rotationState.js';
+import { CLI } from './wake.js';
 
 /**
  * The mails about what only the person can do: press a free reset, sign in again. cc-account holds no mail
@@ -25,7 +25,6 @@ import { readRotationState } from './rotationState.js';
  */
 const ADDRESS = /^[^\s@<>"',;]+@[^\s@<>"',;]+\.[^\s@<>"',;]+$/;
 const SETTING = 'resetEmail';
-const CLI = fileURLToPath(new URL('../bin/cc-account.js', import.meta.url));
 const SAID_LENGTH = 200;
 const SEND_WITHIN_MS = 60 * 1000;
 const LOCK_STALE_MS = 10 * 60 * 1000;

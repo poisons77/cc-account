@@ -3,7 +3,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const CLI = fileURLToPath(new URL('../bin/cc-account.js', import.meta.url));
+/** cc-account itself, for the work it starts in another process. */
+export const CLI = fileURLToPath(new URL('../bin/cc-account.js', import.meta.url));
 
 // How often open sessions keep the readings going when nobody asks for them.
 export const WAKE_EVERY_MS = 5 * 60 * 1000;

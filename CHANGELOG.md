@@ -4,6 +4,16 @@ Every release since 0.4.0 is also on [GitHub Releases](https://github.com/poison
 and every release on npm as [`cc-account`](https://www.npmjs.com/package/cc-account). The plugin
 carries the same version: `/plugin update cc-account` to get it.
 
+## Unreleased
+
+**Added**
+
+- Any agent or program connected over MCP gets what the status line shows, with `status`: every account's limits, the pace
+  and when it runs out, and the warnings to show. It can follow `cc-account://status` to hear of a new warning.
+- Over MCP an agent can switch account, open the sign-in that renews a login, and read and change the settings.
+- An agent hears at the start of a session what its person should know, such as a login about to end.
+- While a program is connected over MCP, the background check, the mails and the connectors' daily pass run without the plugin.
+
 ## 0.18.5 - 2026-12-28
 
 **Fixed**

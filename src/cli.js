@@ -7,20 +7,21 @@ import { keepUp } from './autoSwitch.js';
 import { fuelReport } from './fuelReport.js';
 import { lastingPace, refreshAgents } from './agents.js';
 import { runMcpServer } from './mcpServer.js';
-import { addOffer, dropOffer, listOffers, WEEKLY_RESET } from './offers.js';
-import { mailFailure, resetEmail, sendDueMails, sendTestMail, setResetEmail, startMails } from './resetMail.js';
+import { addOffer, dropOffer, listOffers } from './offers.js';
+import { mailFailure, resetEmail, sendDueMails, sendTestMail, setResetEmail } from './resetMail.js';
 import { rotationOutlook, rotationQuestion } from './rotationConfig.js';
 import { resolvePaths } from './paths.js';
 import { readRotationState } from './rotationState.js';
 import { applySetting, describeSettings } from './settings.js';
 import { usesKeychain } from './credentials.js';
 import { readJsonOr } from './jsonFile.js';
-import { assertLaneServes, ensureLane, expiringLogins, laneDir, laneHeaders, renewAhead } from './lanes.js';
+import { assertLaneServes, ensureLane, expiringLogins, laneDir, laneHeaders } from './lanes.js';
 import { chromeServer, runChromeStarter } from './chromeStarter.js';
 import { confinedTo } from './paths.js';
-import { hasLanes, readUsage, refreshUsage } from './usage.js';
+import { readUsage, refreshUsage } from './usage.js';
 import { takeStock } from './outlook.js';
-import { wake } from './wake.js';
+import { ago, alertTexts, canRenew, expiryLabel, expiryNotice, expiryWarning, forecastLine, holdText, limitName, questionText } from './texts.js';
+import { minuteRound } from './upkeep.js';
 import { when } from './when.js';
 import {
   attachConnector,
@@ -28,7 +29,6 @@ import {
   connectedChrome,
   connectedServers,
   detachConnector,
-  laneTokens,
   listConnectors,
   parseConnection,
   servedByCopies,
@@ -36,7 +36,6 @@ import {
   syncClaudeAiConnectors,
   unshareConnector,
   autoConnect,
-  autoConnectDue,
 } from './connectors.js';
 import {
   accountsWithExpiry,
@@ -56,7 +55,6 @@ import {
 } from './accounts.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-const HOUR_MS = 60 * 60 * 1000;
 const WARNING_DAYS = EXPIRY_WARNING_MS / DAY_MS;
 
 const HELP = `cc-account - switch the active Claude Code account.
@@ -87,8 +85,9 @@ const HELP = `cc-account - switch the active Claude Code account.
                   before, and at 99%. A connected Gmail sends them; a test goes out at once.
   statusline      Claude Code's status line, drawn from the JSON on stdin; --setup prints the setting
                   to paste, --help its segments.
-  mcp             Answer other programs over MCP on stdin and stdout: how much to use, which
-                  account to work on, and what they used. Started by the program that asks.
+  mcp             Answer other programs and agents over MCP on stdin and stdout: what each account
+                  has left, how much to use, which account to work on; and switch, renew a login or
+                  change a setting for them. Started by the program that asks.
   renew <name>    Sign an account in again through the browser, which resets its expiry.
   browser <name> [command...]
                   The browser renew opens for that account, such as a Chrome profile.
@@ -138,29 +137,6 @@ const die = (message) => {
 const describe = (status) =>
   `${status.email} [${status.subscriptionType ?? status.authMethod}]`;
 
-function expiryLabel(expiresAt) {
-  const left = expiresAt - Date.now();
-  if (left <= 0) return 'login expired';
-  // Rounded up, as Claude Code's own banner counts: 2d16h left reads as 3d.
-  const span = left > DAY_MS ? `${Math.ceil(left / DAY_MS)}d` : `${Math.ceil(left / HOUR_MS)}h`;
-  return `login expires in ${span}`;
-}
-
-// `renew` cannot run on macOS, where the login it starts would reach the shared Keychain.
-const canRenew = !usesKeychain();
-
-const expiryNotice = (account) =>
-  `${account.lane ? `The lane of '${account.name}'` : `'${account.name}'`} ${expiryLabel(account.expiresAt)}`;
-
-/** The command that renews a login: a lane's own, or the account's. */
-const renewCommand = (account) => `cc-account ${account.lane ? 'lane' : 'renew'} ${account.name}`;
-
-const expiryWarning = (account) =>
-  `${expiryNotice(account)}. ` +
-  (canRenew
-    ? `Renew: ${renewCommand(account)}`
-    : `Sign in as ${account.meta.email} with /login, then: cc-account save ${account.name}`);
-
 /** Announce the browser a login is about to open. `email` is unset when adding a new account. */
 function announceLogin(browser, email) {
   const who = email ?? 'the account to add';
@@ -180,14 +156,6 @@ function usageLabel(forecast, accountName) {
   const window = WINDOW_NAMES[forecast.window] ?? forecast.window;
   if (typeof usage.used !== 'number') return `  ${window} use not seen yet`;
   return `  ${window} ${Math.round(usage.used)}%${usage.resets ? `, resets ${when(usage.resets)}` : ''}`;
-}
-
-/** How long ago, coarsely: `just now`, `25m ago`, `3h ago`, `2d ago`. */
-function ago(secs) {
-  if (secs < 60) return 'just now';
-  if (secs < 3600) return `${Math.floor(secs / 60)}m ago`;
-  if (secs < 86400) return `${Math.floor(secs / 3600)}h ago`;
-  return `${Math.floor(secs / 86400)}d ago`;
 }
 
 /** Every window read of one account, and when. */
@@ -253,9 +221,6 @@ function fuelText(report, now = Math.floor(Date.now() / 1000)) {
   return [...lines, '', ...report.accounts.map((account) => fuelAccountLine(account, width, now))].join('\n');
 }
 
-const LIMIT_NAMES = { 300: '5-hour', 1440: 'daily', 10080: 'weekly' };
-const limitName = (minutes) => LIMIT_NAMES[minutes] ?? (minutes ? `${Math.round(minutes / 60)}-hour` : 'use');
-
 /** Another agent's account as a person reads it, below the Claude ones. */
 function agentText(reading, now = Math.floor(Date.now() / 1000)) {
   const { name: agent, plan, windows = [], allowed, freeResets, readAt, problem } = reading;
@@ -276,63 +241,12 @@ function agentText(reading, now = Math.floor(Date.now() / 1000)) {
   ].join('\n');
 }
 
-/** The reminder of an offer about to be lost, or of a reset worth taking now. */
-function offerText({ account, kind, until, full }) {
-  const what = kind === WEEKLY_RESET ? 'free weekly reset' : `free ${kind.replace('-', ' ')}`;
-  const why = full ? `'${account}' is full` : `The ${what} of '${account}' ends ${when(until)}`;
-  return `${why}: ${full ? `use its ${what}` : 'use it'} on claude.ai, Settings > Usage.`;
-}
-
 const VERDICTS = { spent: 'spent', login: 'login ending' };
 
 /** Whether the rotation would switch into the account, or '' when it does not rank it. */
 function verdictLabel(ranked) {
   if (!ranked) return '';
   return `  ${ranked.eligible ? 'usable' : (VERDICTS[ranked.reason] ?? ranked.reason)}`;
-}
-
-/** What the last automatic switch did, and why. */
-function movedText({ from, to, back, newWeek }) {
-  if (newWeek) return `Switched to '${to}': its quota ends first, and '${from}' has started a new week.`;
-  return `Switched to '${to}': '${from}' ${back ? 'was the fallback' : 'reached its limit'}.`;
-}
-
-/** How fast the quota goes and how fast it may, or null before anything measured it. */
-function paceText({ rate, allowed, burn, sustainable }) {
-  // What all accounts spend together is what the stop is worked out from; `burn` is the live account's alone.
-  if (rate > 0 && typeof allowed === 'number') {
-    return `All accounts together: ${rate}% of an account per hour of work; ${allowed}% lasts.`;
-  }
-  if (typeof burn !== 'number') return null;
-  return `Burning ${burn.toFixed(2)}x; ${sustainable} accounts sustain ${sustainable.toFixed(1)}x.`;
-}
-
-/** The rotation's forecast for all accounts together, in one line. */
-function forecastLine(forecast) {
-  if (!forecast) return null;
-  const pace = paceText(forecast);
-  if (pace === null) return `${forecast.sustainable} accounts in rotation; the current burn is not measured yet.`;
-  if (!forecast.runsOutAt) return `${pace} At this pace the quota lasts until the resets.`;
-  const back = forecast.resumesAt ? `, back ${when(forecast.resumesAt)}` : '';
-  return `${pace} At this pace every account runs out ${when(forecast.runsOutAt)}${back}.`;
-}
-
-/** What the rotation stopped to ask, and how to answer it. */
-function questionText(question, now = Math.floor(Date.now() / 1000)) {
-  const { reason, name: target, used, readAt } = question;
-  if (reason === 'spent') {
-    return `Rotation stopped: '${target}' was already at ${used}% when it switched there. ` +
-      'Pick an account with /cc-account <name>; /cc-account status compares them.';
-  }
-  const age = typeof readAt === 'number' ? `was last read ${ago(now - readAt)}` : 'has never been read';
-  return `Rotation stopped: '${target}' ${age}, so its use is unknown. ` +
-    `Switch anyway with /cc-account ${target}, or pick another; /cc-account status compares them.`;
-}
-
-function holdText(hold) {
-  const next = hold.next ? ` '${hold.next.name}' frees up ${when(hold.next.at)}.` : '';
-  const renew = hold.renew.length ? ` Renew to bring back: ${hold.renew.join(', ')}.` : '';
-  return `All accounts are out of quota: hold off on new work.${next}${renew}`;
 }
 
 const goodUntil = (expiresAt) =>
@@ -638,7 +552,7 @@ try {
 
   case 'mcp': {
     // A stdio MCP server: nothing else may print here. Ends with the program that started it.
-    await runMcpServer(paths, { input: process.stdin, output: process.stdout });
+    await runMcpServer(paths, { input: process.stdin, output: process.stdout, everyMinute: () => minuteRound(paths) });
     process.exit(0);
   }
 
@@ -852,22 +766,8 @@ try {
     if (flags.has('--json')) {
       // The plugin polls this every minute in every session, so it starts no `claude` process of
       // its own: a lane token due for renewal is renewed by a detached process, a few times a day.
-      for (const { name: account, server } of laneTokens(paths)) renewAhead(paths, account, server);
-      autoConnectDue(paths);
-      if (hasLanes(paths)) wake(paths);
-      startMails(paths);
-      const state = alerts(paths);
-      console.log(
-        JSON.stringify({
-          ...state,
-          logins: state.logins.map(({ meta, ...account }) => ({ ...account, text: expiryWarning({ meta, ...account }) })),
-          hold: state.hold && { ...state.hold, text: holdText(state.hold) },
-          forecast: state.forecast && { ...state.forecast, text: forecastLine(state.forecast) },
-          offers: state.offers.map((offer) => ({ ...offer, text: offerText(offer) })),
-          moved: state.moved && { ...state.moved, text: movedText(state.moved) },
-          question: state.question && { ...state.question, text: questionText(state.question) },
-        }),
-      );
+      minuteRound(paths);
+      console.log(JSON.stringify(alertTexts(alerts(paths))));
       break;
     }
     if (!flags.has('--hook')) {

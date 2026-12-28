@@ -1,15 +1,14 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { PassThrough } from 'node:stream';
 import { afterEach, beforeEach, test } from 'node:test';
 
 import { saveAccount } from '../src/accounts.js';
 import { laneDir } from '../src/lanes.js';
 import { boostNow, dollarsPerPercent, endLease, estimatedDollars, noteTake, readLeases, renewLease, takeLease } from '../src/leases.js';
-import { runMcpServer } from '../src/mcpServer.js';
 import { updateRotationState } from '../src/rotationState.js';
 import { login, readJson, sandbox } from './helpers.js';
+import { connect as connectTo } from './mcpClient.js';
 
 const DAY = 86400;
 const SESSION = '62e5edf8-aa47-4aa5-8da4-3182b72f004e';
@@ -218,32 +217,7 @@ test('one percent buys more while every account has a boost, and what turns cost
   assert.equal(readLeases(paths, now).costs[0].usd, 5);
 });
 
-/** A client of the server: `call` sends a request and gives its answer, `heard` holds the notifications. */
-function connect(options = {}) {
-  const [input, output] = [new PassThrough(), new PassThrough()];
-  const waiting = new Map();
-  const heard = [];
-  let buffer = '';
-  output.on('data', (chunk) => {
-    buffer += chunk;
-    const lines = buffer.split('\n');
-    buffer = lines.pop();
-    for (const message of lines.map((line) => JSON.parse(line))) {
-      if (message.id === undefined) heard.push(message);
-      else waiting.get(message.id)?.(message);
-    }
-  });
-  const closed = runMcpServer(paths, { input, output, ...options });
-  let id = 0;
-  const call = (method, params) =>
-    new Promise((resolve) => {
-      id += 1;
-      waiting.set(id, resolve);
-      input.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
-    });
-  const tool = async (name, args) => (await call('tools/call', { name, arguments: args })).result;
-  return { call, tool, heard, close: () => (input.end(), closed) };
-}
+const connect = (options) => connectTo(paths, options);
 
 test('over MCP a program takes an account, reports, and sees what others take left out', needsFileBackend, async () => {
   const client = connect();

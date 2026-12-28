@@ -1,7 +1,6 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 
 import { accountDir, listAccounts, requireSnapshot, runClaude } from './accounts.js';
 import { askAnthropic } from './anthropic.js';
@@ -9,6 +8,7 @@ import { accessToken } from './credentials.js';
 import { readJsonIfPresent, readJsonOr, writeJsonAtomic } from './jsonFile.js';
 import { ensureLane, laneBlob, laneDir, laneHeaders, lanePaths, laneStatus, refuseUnsafeName } from './lanes.js';
 import { confinedTo } from './paths.js';
+import { CLI } from './wake.js';
 
 /**
  * A connector of a saved account, attached to every session whichever account is live, under the
@@ -450,8 +450,6 @@ export async function autoConnect(paths, { force = [], share = null, now = Date.
   return changes;
 }
 
-const SELF = fileURLToPath(new URL('../bin/cc-account.js', import.meta.url));
-
 /**
  * Start the daily pass in a detached process when a day has gone by since the last one began: the
  * minute poll calls this and must wait on no request. Throws nothing.
@@ -466,7 +464,7 @@ export function autoConnectDue(paths, now = Date.now()) {
     if (!listAccounts(paths).some(({ name }) => laneStatus(paths, name))) return;
     fs.mkdirSync(path.dirname(paths.autoConnectTried), { recursive: true });
     fs.writeFileSync(paths.autoConnectTried, '');
-    spawn(process.execPath, [SELF, 'connectors', '--auto'], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
+    spawn(process.execPath, [CLI, 'connectors', '--auto'], { detached: true, stdio: 'ignore', windowsHide: true }).unref();
   } catch {
     // The pass is a convenience: the poll goes on without it.
   }

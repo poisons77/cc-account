@@ -347,19 +347,33 @@ With a rotation set in `/cc-account config`, the live account is left for the ne
 reaches its limit, and every open session is told. It is also left when its week starts again while another
 account's quota ends sooner; an account you choose after that stays. A background check decides this on the newest reading of
 each account. The status line starts it within half a minute of the limit; once an account has a lane, a session
-with the plugin, headless included, starts it about every five minutes; and a program connected over MCP does
-each time it asks `fuel`. With none of them running, nothing switches.
+with the plugin, headless included, or a program connected over MCP starts it about every five minutes, and at
+once when that program asks `fuel` or `status`. With none of them running, nothing switches.
 
 An account without a lane is read only while it is the live one, so it is chosen on its last reading.
 
-### For other programs, over MCP
+### For other agents and programs, over MCP
 
-A program that runs Claude Code can ask cc-account instead of guessing. It starts `cc-account mcp` as a
-stdio MCP server, which ends with it:
+Any agent or program that speaks MCP can use cc-account. It starts `cc-account mcp` as a stdio MCP server, which
+ends with it:
 
 ```json
 { "command": "cc-account", "args": ["mcp"] }
 ```
+
+While one is connected, the background check, the mails and the daily pass of the connectors run as they do with
+the plugin. An agent hears at the start what its person should know, such as a login about to end.
+
+For an agent, on behalf of its person:
+
+| Tool | Answer |
+|---|---|
+| `status` | What the status line shows: every account's limits and when each starts again, how fast all are used and what lasts, when they run out, and the warnings to show. The Codex and Antigravity accounts of this computer are in it too. |
+| `switch_account` | Moves Claude Code to a named account, or to the one that loses its quota first. |
+| `renew_login` | Opens the browser to sign an account in again. `status` says in `renewal` how it went. |
+| `settings`, `change_setting` | The settings of `/cc-account config`, read and changed. The browser that signs an account in is a command, so it is set in a terminal only. |
+
+For a program that runs agents itself:
 
 | Tool | Answer |
 |---|---|
@@ -368,8 +382,8 @@ stdio MCP server, which ends with it:
 | `renew_account` | Keeps it while the turn runs: a lease ends by itself after five minutes. |
 | `give_back_account` | Ends it, with what the turn cost. From these costs `fuel` learns what your plan is worth in dollars; until then it answers from the plan's size, with `estimated: true`. |
 
-The accounts handed out are the ones with a lane, and no answer ever holds a token. A client subscribed to the resource `cc-account://fuel` is told when the
-answer changes enough to act on.
+The accounts handed out are the ones with a lane, and no answer ever holds a token. A client subscribed to the resource `cc-account://fuel` or
+`cc-account://status` is told when that answer changes enough to act on.
 
 When work moves to another account, its conversation is copied there, and `allowAccountSwitch` says to
 resume it with `claude -p --resume <id> --allow-account-switch`.
@@ -388,7 +402,7 @@ resume it with `claude -p --resume <id> --allow-account-switch`.
 | `status` | Each account's last read use, when each window resets, how long ago it was read, and whether rotation would switch into it; `*` marks the active one. |
 | `fuel [model]` | How much to use now and with which account, so nothing is lost before the weeks and the free resets end. With a model that has a limit of its own, such as `fable`, the plan is for that model. |
 | `offer` | List the free resets and boosts noted. `offer add <name\|all> <weekly-reset\|fable-reset\|2x> <yyyy-mm-dd> [hh:mm]` notes one, `offer remove <name\|all> <kind>` takes one out, `offer email <address\|off>` sets who gets a mail when a weekly reset is worth pressing. |
-| `mcp` | Answer other programs over MCP: how much to use, which account to work on, what they used. The program that asks starts it. |
+| `mcp` | Answer other agents and programs over MCP: what each account has left, how much to use, which account to work on; switch, renew a login or change a setting for them. The program that asks starts it. |
 | `renew <name>` | Sign that account in again through the browser, resetting its expiry. |
 | `browser <name> [command]` | Set the browser `renew` opens for that account; no command shows it, `--reset` returns to a private window. |
 | `lane <name>` | Sign in the lane of that account, a second login that serves its connectors; run again to renew it. |
