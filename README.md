@@ -67,8 +67,8 @@ Restart the session; the command registers at startup:
 ```
 
 The plugin also checks every saved login when a session starts, and names any that expire within
-three days. A login in its last hour shows in red above the prompt of every session until it is
-renewed.
+three days. Such a login also stays in yellow above the prompt of every open session, and in red in its
+last hour, until it is renewed.
 
 With the npm install alone, a command file of your own gives `/cc-account` in every project.
 Save this as `~/.claude/commands/cc-account.md`:
@@ -227,8 +227,8 @@ New sessions have a connector at once. In a running session, run `/mcp`.
 The plugin's `/cc-account config` has a Connectors screen per account, with a tick beside each
 connected one; Enter connects or disconnects it.
 
-A lane login lasts 30 days, like any other, and is named in the same warnings three days ahead and in
-the red band for its last hour. `cc-account lane work` signs it in again.
+A lane login lasts 30 days, like any other, and is named in the same warnings three days ahead, in
+red for its last hour. `cc-account lane work` signs it in again.
 
 - Connectors call `cc-account` by name, so they need the npm install (`npm install -g cc-account`);
   the plugin alone is not enough.

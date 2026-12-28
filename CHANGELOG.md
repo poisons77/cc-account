@@ -4,6 +4,13 @@ Every release since 0.4.0 is also on [GitHub Releases](https://github.com/poison
 and every release on npm as [`cc-account`](https://www.npmjs.com/package/cc-account). The plugin
 carries the same version: `/plugin update cc-account` to get it.
 
+## Unreleased
+
+**Fixed**
+
+- A login that ends within three days now stays in yellow above the prompt of every open session until it is renewed. Only
+  a session's start named it, so a session kept open said nothing until the last hour.
+
 ## 0.18.3 - 2026-12-28
 
 **Fixed**

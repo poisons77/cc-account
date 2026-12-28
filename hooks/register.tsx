@@ -249,22 +249,24 @@ export const register: Register = on => {
   }).catch(() => ({ text: 'cc-account did not finish. Run it in a terminal to see why.' }))
 
   // Red above the prompt for as long as it holds: a login in its last hour, no account with quota,
-  // or a rotation stopped until someone picks an account.
+  // or a rotation stopped until someone picks an account. Yellow: a login in its last three days, which
+  // the session's start names only once, and a session can stay open for longer than that.
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const { logins, hold, question, notices } = await read($, alerts)
+    const red = (text: string) => ({ text, color: 'red' })
     const lines = [
-      ...(question ? [question.text] : []),
-      ...(notices && hold ? [hold.text] : []),
-      ...logins.filter(login => login.level !== 'warn').map(login => login.text),
+      ...(question ? [red(question.text)] : []),
+      ...(notices && hold ? [red(hold.text)] : []),
+      ...logins.map(({ level, text }) => (level === 'warn' ? { text, color: 'yellow' } : red(text))),
     ]
     if (e.props.hasSurvey || lines.length === 0) return next(e)
 
     const { Box, Text } = $.ui.resolve(e)
     return (
       <Box flexDirection="column">
-        {lines.map(line => (
-          <Text key={line} color="red" bold>
-            ! {line}
+        {lines.map(({ text, color }) => (
+          <Text key={text} color={color} bold={color === 'red'}>
+            ! {text}
           </Text>
         ))}
       </Box>

@@ -324,7 +324,7 @@ for (const surface of ['terminal', 'desktop'] as const) {
     expect(shown).toEqual([HOLD.text, 'An account has quota again: work can resume.'])
   })
 
-  test(`a login in its last hour stays red above the prompt (${surface})`, async ($, on) => {
+  test(`a login about to end stays above the prompt, red in its last hour and yellow before (${surface})`, async ($, on) => {
     const clock = mock.clock(on)
     const urgent = { name: 'work', level: 'urgent', text: "'work' login expires in 1h. Renew: cc-account renew work" }
     const warn = { name: 'personal', level: 'warn', text: "'personal' login expires in 2d. Renew: cc-account renew personal" }
@@ -334,8 +334,10 @@ for (const surface of ['terminal', 'desktop'] as const) {
     await clock.settle()
 
     const ui = await $.ui.mount({ ...BAND, surface })
-    expect((await ui.find({ type: 'Text', text: /'work'/ }))?.text).toBe(`! ${urgent.text}`)
-    expect(await ui.find({ type: 'Text', text: /'personal'/ })).toBeFalsy()
+    const red = await ui.find({ type: 'Text', text: /'work'/ })
+    const yellow = await ui.find({ type: 'Text', text: /'personal'/ })
+    expect([red?.text, red?.props.color]).toEqual([`! ${urgent.text}`, 'red'])
+    expect([yellow?.text, yellow?.props.color]).toEqual([`! ${warn.text}`, 'yellow'])
     await ui.unmount()
   })
 }
