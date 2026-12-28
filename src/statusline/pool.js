@@ -7,7 +7,8 @@
 //   level    what the pool burns per hour of work, recent hours weighted most (half-life 3 hours)
 //   profile  how likely each hour of the day is to be worked, from the last two weeks
 //
-// and plays `level x profile` forward across the accounts. Work hours come from the prompt history
+// and plays a pace x `profile` forward across the accounts: the last hour's for the stop, the level for
+// when each account is used up and after an idle hour. Work hours come from the prompt history
 // Claude Code keeps (`history.jsonl`, timestamps only) together with the hours the pool burned, so
 // the profile exists from the first render rather than after weeks of recording.
 //
@@ -292,24 +293,26 @@ export function sustainableLevel(accounts, prof, worked, windowSecs, now) {
 const tenth = (n) => Math.round(n * 10) / 10;
 
 /**
- * The pool outlook from the work pattern: the level, the highest level the pool sustains, how many
- * hours a day are worked, and when the pool runs dry and refills at the current level. `usedUp` is when
- * each of `rooms`, percents used one after the other, is gone. Null when neither the ledger nor the
- * window can give a level, or no hour has ever been worked.
+ * The pool outlook from the work pattern: the pace now, the highest level the pool sustains, how many
+ * hours a day are worked, and when the pool runs dry and refills at that pace. The pace is `lastHour`, the
+ * percent the last hour used, so a slowdown shows within the hour; after an idle hour it is the level.
+ * `usedUp` is when each of `rooms`, percents used one after the other, is gone, at the level: mails follow
+ * it, and one fast hour must not send one. Null with neither a pace nor a level, or no hour ever worked.
  */
-export function outlook({ accounts, rooms = [], ledger, activity, limit, windowSecs, now }) {
+export function outlook({ accounts, rooms = [], ledger, activity, limit, lastHour = null, windowSecs, now }) {
   const worked = workedHours(activity, ledger);
   const prof = profile(worked, now);
   if (!prof) return null;
   const lvl = level(ledger, worked, now, windowLevel(limit, windowSecs, worked, now));
-  if (lvl === null) return null;
-  const { runsOutAt, resumesAt } = simulate(accounts, burnCurve(lvl, prof, worked, now), windowSecs, now);
+  const rate = tenth(lastHour ?? 0) > 0 ? lastHour : lvl;
+  if (rate === null) return null;
+  const { runsOutAt, resumesAt } = simulate(accounts, burnCurve(rate, prof, worked, now), windowSecs, now);
   return {
-    rate: tenth(lvl),
+    rate: tenth(rate),
     allowed: tenth(sustainableLevel(accounts, prof, worked, windowSecs, now)),
     workHours: tenth(prof.reduce((a, b) => a + b, 0)),
     runsOutAt: runsOutAt === null ? null : Math.round(runsOutAt / STOP_ROUNDING_SECS) * STOP_ROUNDING_SECS,
     resumesAt,
-    usedUp: usedUpAt(rooms, burnCurve(lvl, prof, worked, now), now, windowSecs),
+    usedUp: usedUpAt(rooms, burnCurve(lvl ?? rate, prof, worked, now), now, windowSecs),
   };
 }

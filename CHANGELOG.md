@@ -4,6 +4,13 @@ Every release since 0.4.0 is also on [GitHub Releases](https://github.com/poison
 and every release on npm as [`cc-account`](https://www.npmjs.com/package/cc-account). The plugin
 carries the same version: `/plugin update cc-account` to get it.
 
+## 0.18.5 - 2026-12-28
+
+**Fixed**
+
+- The status line and `list` work out the stop from what the last hour used, the pace `fuel` gives other programs. They
+  went by the last several hours of work, and still told you to slow down after you had.
+
 ## 0.18.4 - 2026-12-28
 
 **Added**

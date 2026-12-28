@@ -4,6 +4,7 @@ import path from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 
 import { alerts } from '../src/alerts.js';
+import { fuelReport } from '../src/fuelReport.js';
 import { publishOutlook } from '../src/outlook.js';
 import { rotationOutlook } from '../src/rotationConfig.js';
 import { updateRotationState } from '../src/rotationState.js';
@@ -84,6 +85,22 @@ test('the forecast counts what every account spent, and leaves out a login about
   assert.equal(forecast.sustainable, 2);
   assert.ok(Math.abs(forecast.rate - 2) < 0.3, `${forecast.rate}% an hour together`);
   assert.deepEqual(forecast.accounts.map(({ name }) => name).sort(), ['home', 'work']);
+});
+
+test('the forecast goes by the last hour, as fuel does, and by the usual pace after an idle one', () => {
+  const forecastOf = (readings) => {
+    accounts({ work: [50, 3 * DAY], home: [20, 5 * DAY] }, { work: readings.map(([ago, used]) => [now - ago * 3600, used]) });
+    publishOutlook(paths, now);
+    return rotationOutlook(paths, now).forecast;
+  };
+  const slowed = forecastOf([[4, 24], [3, 33], [2, 42], [1, 49], [0, 50]]);
+  assert.equal(slowed.rate, fuelReport(paths, { now }).using);
+  assert.equal(slowed.rate, 1);
+  assert.equal(slowed.runsOutAt, null, 'the busy hours before it do not call a stop');
+  assert.ok(slowed.fullAt.work < now + 3 * DAY, 'the mails follow the usual pace');
+
+  const idle = forecastOf([[4, 23], [3, 32], [2, 41], [1, 50], [0, 50]]);
+  assert.ok(idle.rate > 3, `${idle.rate}% an hour`);
 });
 
 test('a free weekly reset not used yet raises what the forecast allows', () => {

@@ -43,9 +43,9 @@ export function rankAccounts(report, rotation, now) {
  *
  * `burn` is the live account's weekly pace and `sustainable` how many accounts can be drawn on: each
  * refills once a week, so N of them sustain N.0x. An account whose login is about to end is not
- * counted. `rate` and `allowed` are the burn per hour of work, all accounts together, and the most
- * they sustain; the stop and refill are played forward from them over the hours this person works, or
- * from `burn` held around the clock while there is no work pattern yet. Unused free weekly resets count,
+ * counted. `rate` is what the last hour used, all accounts together, the same pace `fuel` gives other
+ * programs, or the usual burn per hour of work after an idle one; `allowed` is the most they sustain; the
+ * stop and refill are played forward from them over the hours this person works, or from `burn` held around the clock while there is no work pattern yet. Unused free weekly resets count,
  * as they do in the fuel plan, and each account counts up to its switching limit, so the two never disagree on
  * whether there is room.
  *
@@ -78,8 +78,8 @@ function forecast(report, rotation, ranked, ledger, activity, now) {
     const own = barOf(rotation, account.name, 'seven_day');
     return { ...account, bar: (secsLeft, freeReset) => (freeReset ? Math.max(own(secsLeft), RESET_BAR) : own(secsLeft)) };
   });
-  const work = outlook({ accounts: limited, rooms, ledger, activity, limit, windowSecs: WEEK, now });
-  const flat = () => (burn > 0 ? simulate(limited,() => (burn * 100) / WEEK, WEEK, now) : { runsOutAt: null, resumesAt: null });
+  const work = outlook({ accounts: limited, rooms, ledger, activity, limit, lastHour: report.using, windowSecs: WEEK, now });
+  const flat = () => (burn > 0 ? simulate(limited, () => (burn * 100) / WEEK, WEEK, now) : { runsOutAt: null, resumesAt: null });
   const { runsOutAt, resumesAt } = work ?? flat();
   return {
     at: now,
