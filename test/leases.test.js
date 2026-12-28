@@ -6,7 +6,7 @@ import { afterEach, beforeEach, test } from 'node:test';
 
 import { saveAccount } from '../src/accounts.js';
 import { laneDir } from '../src/lanes.js';
-import { dollarsPerPercent, endLease, estimatedDollars, noteTake, readLeases, renewLease, takeLease } from '../src/leases.js';
+import { boostNow, dollarsPerPercent, endLease, estimatedDollars, noteTake, readLeases, renewLease, takeLease } from '../src/leases.js';
 import { runMcpServer } from '../src/mcpServer.js';
 import { updateRotationState } from '../src/rotationState.js';
 import { login, readJson, sandbox } from './helpers.js';
@@ -197,12 +197,25 @@ test('before anything was learned, one percent is priced by the size of the plan
     const file = path.join(paths.store, name, 'oauthAccount.json');
     fs.writeFileSync(file, JSON.stringify({ ...readJson(file), organizationRateLimitTier }));
   };
-  assert.equal(estimatedDollars(paths), 0.7, 'an unknown plan counts as the smallest');
+  assert.equal(estimatedDollars(paths), 0.875, 'an unknown plan counts as the smallest');
   tier('work', 'default_claude_max_20x');
   tier('home', 'default_claude_max_20x');
-  assert.equal(estimatedDollars(paths), 14);
+  assert.equal(estimatedDollars(paths), 17.5);
   tier('home', 'default_claude_max_5x');
-  assert.equal(estimatedDollars(paths), 3.5);
+  assert.equal(estimatedDollars(paths), 4.375);
+});
+
+test('one percent buys more while every account has a boost, and what turns cost is kept without it', needsFileBackend, async () => {
+  const offer = (account, kind, until) => ({ account, kind, until });
+  fs.writeFileSync(paths.offers, JSON.stringify([offer('work', '2x', now + DAY)]));
+  assert.equal(boostNow(paths, now), 1, 'home has none');
+  fs.writeFileSync(paths.offers, JSON.stringify([offer('work', '2x', now + DAY), offer('home', '2x', now + 2 * DAY), offer('home', 'weekly-reset', now + DAY)]));
+  assert.equal(boostNow(paths, now), 2);
+  assert.equal(boostNow(paths, now + DAY + 1), 1, 'over for one of them');
+
+  await ask('t1');
+  await endLease(paths, { work: 'ticket-1', turn: 't1', costUsd: 10 }, now);
+  assert.equal(readLeases(paths, now).costs[0].usd, 5);
 });
 
 /** A client of the server: `call` sends a request and gives its answer, `heard` holds the notifications. */

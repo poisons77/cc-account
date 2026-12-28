@@ -279,6 +279,7 @@ The pace that wastes nothing:
 ```
 
 The first pace is the slowest one that loses nothing, the second the fastest one that never runs dry.
+What a reset is about to take away is used in time, and the days after it go slower.
 The paces after it cover the weeks still to start, two weeks ahead at most.
 The reading comes from Anthropic, so it holds every use of the account: headless runs, other machines
 and claude.ai included, with or without the status line. An account other than the live one is read through
@@ -290,7 +291,8 @@ Free resets and boosts show only on claude.ai, under Settings > Usage, so note t
 $ cc-account offer add all weekly-reset 2026-12-25 15:59
 ```
 
-A boost such as `2x` counts too: a week it mostly covers is used up before the boost ends.
+A boost such as `2x` counts too: a week it mostly covers is used up before the boost ends, and noted for all
+accounts it raises the dollars [other programs](#for-other-programs-over-mcp) are given.
 
 With the plugin, every session is told when a free reset is worth taking: when its account is full, or
 on its last day. A weekly reset you take is noticed and removed from the list by itself.
@@ -429,7 +431,8 @@ Set it in `/cc-account config`: which accounts take turns, and how full each may
 is under [Automatic switching](#automatic-switching).
 
 `rotate` picks the best account at any moment, `status` shows each account's last reading, and `list` adds a
-forecast for all of them, from what they used, the hours you work and the free weekly resets noted with `offer`:
+forecast for all of them, up to their switching limits, from what they used, the hours you work and the free weekly
+resets noted with `offer`:
 
 ```
 * work      me@company.com  [max]  weekly 8%, resets Sun 8 Nov 07:00  login expires in 7d

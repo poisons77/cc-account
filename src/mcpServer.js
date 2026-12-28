@@ -6,7 +6,7 @@ import { switchIfDue } from './autoSwitch.js';
 import { fuelReport } from './fuelReport.js';
 import { readJson, readJsonOr } from './jsonFile.js';
 import { parseLine, readLines } from './jsonLines.js';
-import { dollarsPerPercent, endLease, estimatedDollars, noteTake, readLeases, renewLease, takeLease } from './leases.js';
+import { boostNow, dollarsPerPercent, endLease, estimatedDollars, noteTake, readLeases, renewLease, takeLease } from './leases.js';
 import { publishOutlook } from './outlook.js';
 import { startMails } from './resetMail.js';
 import { readUsage, refreshUsage } from './usage.js';
@@ -130,7 +130,7 @@ async function fuelAnswer(paths, { model = null, program = null, taking, share =
   }
   startMails(paths);
   const learned = dollarsPerPercent(readLeases(paths).costs, readUsage(paths));
-  const price = learned ?? estimatedDollars(paths);
+  const price = (learned ?? estimatedDollars(paths)) * boostNow(paths);
   if (taking !== undefined) await noteTake(paths, program, taking / price);
   const report = fuelReport(paths, { model });
   const declared = Object.values(readLeases(paths).takes);

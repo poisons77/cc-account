@@ -98,6 +98,17 @@ test('a free weekly reset not used yet raises what the forecast allows', () => {
   assert.ok(allowed() > without, `more than ${without}% an hour`);
 });
 
+test('the forecast counts each account up to its switching limit', () => {
+  const hours = [4, 3, 2, 1, 0].map((ago) => now - ago * 3600);
+  accounts({ work: [60, 5 * DAY], home: [60, 6 * DAY] }, { work: hours.map((at, index) => [at, 52 + 2 * index]) });
+  const allowedAt = (seven_day) => {
+    write(paths.lineConfig, { rotation: { accounts: ['work', 'home'], buckets: { seven_day } } });
+    publishOutlook(paths, now);
+    return rotationOutlook(paths, now).forecast.allowed;
+  };
+  assert.ok(allowedAt(70) < allowedAt(99));
+});
+
 test('hours worked are remembered from the line, the prompts and the readings', () => {
   const hour = Math.floor(now / 3600);
   accounts({ work: [50, 3 * DAY], home: [20, 5 * DAY] }, { work: [[now - 7200, 48], [now - 3600, 50]] });

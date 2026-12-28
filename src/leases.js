@@ -7,6 +7,7 @@ import { readJsonOr, writeJsonAtomic } from './jsonFile.js';
 import { assertLaneServes, laneDir, laneStatus } from './lanes.js';
 import { shareWithLane } from './laneShare.js';
 import { withLock } from './lock.js';
+import { boostOf, listOffers } from './offers.js';
 import { spending } from './trail.js';
 
 /**
@@ -15,7 +16,7 @@ import { spending } from './trail.js';
  * account of a lease never changes; the next turn asks again and may get another.
  *
  * `leases.json` holds `leases`, `homes` (the account each piece of work last ran on), `takes` (the pace each program says it uses) and `costs` (what turns
- * cost, from which the price of one percent is learned). It is internal: no other program reads it.
+ * cost, divided by the boost they ran under, from which the price of one percent is learned). It is internal: no other program reads it.
  */
 const LEASE_SECS = 5 * 60;
 const TAKE_SECS = 10 * 60;
@@ -153,7 +154,10 @@ export const endLease = (paths, { work, turn, costUsd = null }, now = unixNow())
     const at = state.leases.findIndex(isLease(work, turn));
     if (at < 0) return refuse('no-lease', 'That lease has ended or never was.');
     const [lease] = state.leases.splice(at, 1);
-    if (costUsd > 0) state.costs.push({ at: now, account: lease.account, usd: costUsd });
+    if (costUsd > 0) {
+      const boost = boostOf(listOffers(paths, now).filter(({ account }) => account === lease.account));
+      state.costs.push({ at: now, account: lease.account, usd: costUsd / boost });
+    }
     return { ended: true, account: lease.account };
   });
 
@@ -163,10 +167,17 @@ export const noteTake = (paths, program, perHour, now = unixNow()) =>
     state.takes[program] = { perHour, until: now + TAKE_SECS };
   });
 
-// One percent of a 20x plan's week, measured over a week of coding work.
-const DOLLARS_AT_20X = 14;
+// One percent of a 20x plan's week without a boost, measured over four days of coding work.
+const DOLLARS_AT_20X = 17.5;
 
-/** The same before anything was learned: by the plan's size, the smallest one when it is not known. */
+/** How many times its usual work one percent buys now: the smallest boost noted, as accounts take turns. */
+export const boostNow = (paths, now = unixNow()) => {
+  const offers = listOffers(paths, now);
+  const boosts = listAccounts(paths).map(({ name }) => boostOf(offers.filter(({ account }) => account === name)));
+  return boosts.length > 0 ? Math.min(...boosts) : 1;
+};
+
+/** What `dollarsPerPercent` learns, before it has: by the plan's size, the smallest one when it is not known. */
 export function estimatedDollars(paths) {
   const sizes = listAccounts(paths).map(({ name }) => {
     const tier = readJsonOr(path.join(accountDir(paths, name), 'oauthAccount.json'), {})?.organizationRateLimitTier;
@@ -176,7 +187,7 @@ export function estimatedDollars(paths) {
 }
 
 /**
- * What one percent of an account's week is worth in dollars at API prices, learned from the turns
+ * What one percent of an account's week is worth in dollars at API prices without a boost, learned from the turns
  * reported against how far the percentage rose meanwhile, or null while too little was reported.
  * Use nobody reported makes it too low, never too high.
  */

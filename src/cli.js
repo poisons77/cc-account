@@ -241,7 +241,8 @@ function fuelText(report, now = Math.floor(Date.now() / 1000)) {
   if (report.stages.length === 0) {
     lines.push(report.freeAt ? `Nothing left to use now. Next: ${when(report.freeAt)}.` : 'No account can be used now.');
   } else {
-    lines.push(`Use ${report.account} now, ${report.model ? `with ${report.model}, ` : ''}at ${perHour(report.rate)} of its week per hour. Up to ${perHour(report.most)} lasts until ${when(report.until)}.`);
+    const fastest = perHour(report.most) === perHour(report.rate) ? 'Faster than that does not last' : `Up to ${perHour(report.most)} lasts`;
+    lines.push(`Use ${report.account} now, ${report.model ? `with ${report.model}, ` : ''}at ${perHour(report.rate)} of its week per hour. ${fastest} until ${when(report.until)}.`);
     lines.push(
       report.using === null
         ? 'The last hour is not measured yet: ask again in an hour.'

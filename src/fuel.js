@@ -24,6 +24,7 @@ const FASTEST = 64;
 const SEARCH_ROUNDS = 24;
 // Paces closer than this read the same, so they are one.
 const SAME_PACE = 0.05;
+const SLACK = 0.98;
 const EPSILON = 1e-6;
 
 const barNow = (account, at) => {
@@ -190,13 +191,29 @@ function search(low, high, test) {
 }
 
 /**
+ * The fastest pace worth keeping now: `steady`, the one that lasts at one speed throughout, or a faster one
+ * for quota a reset is about to take away, which nobody has later whatever is spared now. The days after it go
+ * on at the slower paces their own quota gives, and it never goes so fast that they run dry. A boost's end takes
+ * nothing away, so it does not count here. What is lost within the hour is asked for as if over a whole one.
+ */
+function fastestNow(accounts, steady, amountsWith, now, until) {
+  const paces = joined(pacesFor(amountsWith(accounts.map((account) => ({ ...account, boostUntil: null })))));
+  const [{ rate, until: changes }] = paces;
+  const wanted = Math.min(FASTEST, rate * Math.min(1, (changes - now) / HOUR));
+  if (wanted <= steady) return steady;
+  // The play moves in quarter hours, so a plan that fits to the minute needs a little slack.
+  const later = (at) => (paces.find((pace) => at < pace.until)?.rate ?? 0) * SLACK;
+  return search(steady, wanted, (first) => play(accounts, (at) => (at < changes ? first : later(at)), now, until).dryAt === null);
+}
+
+/**
  * The plan for `accounts`, each `{ name, used, resets, bar, resetBy, boostUntil, blockedUntil, model }`: `bar`
  * gives the percent it may reach for the seconds left in its week, `resetBy` is the deadline of a
  * free weekly reset, `boostUntil` the end of a boost such as 2x use, `model` is `{ left, share }` when the plan is for a model with its own limit.
  *
  * - `rate`: the steady pace now that loses nothing, or `most` when even that loses something.
  * - `paces`: that pace over the days to come, as `{ from, until, rate }`.
- * - `most`: the fastest pace that never runs dry before the last of today's weeks ends.
+ * - `most`: the fastest pace now that never runs dry before the last of today's weeks ends, see `fastestNow`.
  * - `stages`: which account to use when at those paces, when to take each free reset, and when a week
  *   starts, until the last of today's weeks ends.
  * - `freeAt`: with nothing to use now, when there is again; null otherwise.
@@ -210,13 +227,14 @@ export function fuelPlan(accounts, now) {
     const opens = (account) => (account.used < barNow(account, now) ? (account.blockedUntil ?? account.resets) : account.resets);
     return { ...none, freeAt: Math.min(...accounts.map(opens)) };
   }
-  const most = search(0, FASTEST, (rate) => play(accounts, () => rate, now, until).dryAt === null);
+  const steady = search(0, FASTEST, (rate) => play(accounts, () => rate, now, until).dryAt === null);
 
   // With only free resets left, one is taken at once: the one the play picks first.
   const [first] = play(accounts, () => EPSILON * 10, now, now + STEP).stages;
   const resetNow = first.kind === 'reset' ? first.account : null;
-  const amounts = accounts.flatMap((account) => amountsOf(account, now, now + LOOK_AHEAD, account.name === resetNow));
-  const paces = joined(pacesFor(amounts));
+  const amountsWith = (some) => some.flatMap((account) => amountsOf(account, now, now + LOOK_AHEAD, account.name === resetNow));
+  const paces = joined(pacesFor(amountsWith(accounts)));
+  const most = fastestNow(accounts, steady, amountsWith, now, until);
   // What cannot all be used in time is not chased past the pace that lasts.
   if (paces[0].rate > most) paces[0].rate = most;
   const rateAt = (at) => paces.find((pace) => at < pace.until)?.rate ?? 0;

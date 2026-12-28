@@ -1,5 +1,6 @@
 import { EXPIRY_URGENT_MS } from './accounts.js';
-import { inRotation, modeOf, windowRooms } from './bars.js';
+import { barOf, inRotation, modeOf, windowRooms } from './bars.js';
+import { RESET_BAR } from './fuel.js';
 import { fuelReport } from './fuelReport.js';
 import { readJsonOr, writeJsonAtomic } from './jsonFile.js';
 import { WEEKLY_RESET } from './offers.js';
@@ -45,7 +46,8 @@ export function rankAccounts(report, rotation, now) {
  * counted. `rate` and `allowed` are the burn per hour of work, all accounts together, and the most
  * they sustain; the stop and refill are played forward from them over the hours this person works, or
  * from `burn` held around the clock while there is no work pattern yet. Unused free weekly resets count,
- * as they do in the fuel plan, so the two never disagree on whether there is room.
+ * as they do in the fuel plan, and each account counts up to its switching limit, so the two never disagree on
+ * whether there is room.
  *
  * `fullAt` is when each usable account reaches its weekly limit, by name: the live one is used first, the
  * others in the order of the ranking. Null for one that lasts the week, or without a work pattern.
@@ -72,8 +74,12 @@ function forecast(report, rotation, ranked, ledger, activity, now) {
     const { resetBy } = accounts.find((account) => account.name === name);
     return Math.max(0, windowRooms(rotation, name, { seven_day }, now, resetBy)[0]?.room ?? 0);
   });
-  const work = outlook({ accounts, rooms, ledger, activity, limit, windowSecs: WEEK, now });
-  const flat = () => (burn > 0 ? simulate(accounts, () => (burn * 100) / WEEK, WEEK, now) : { runsOutAt: null, resumesAt: null });
+  const limited = accounts.map((account) => {
+    const own = barOf(rotation, account.name, 'seven_day');
+    return { ...account, bar: (secsLeft, freeReset) => (freeReset ? Math.max(own(secsLeft), RESET_BAR) : own(secsLeft)) };
+  });
+  const work = outlook({ accounts: limited, rooms, ledger, activity, limit, windowSecs: WEEK, now });
+  const flat = () => (burn > 0 ? simulate(limited,() => (burn * 100) / WEEK, WEEK, now) : { runsOutAt: null, resumesAt: null });
   const { runsOutAt, resumesAt } = work ?? flat();
   return {
     at: now,

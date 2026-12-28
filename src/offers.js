@@ -27,6 +27,9 @@ export const listOffers = (paths, now = unixNow()) =>
 /** Until when the last of an account's boosts runs, or null. */
 export const boostEnd = (offers) => offers.filter(({ kind }) => BOOST.test(kind)).reduce((end, { until }) => Math.max(end, until), 0) || null;
 
+/** How many times the usual work an account's running offers give: 2 for `2x`, 1 without a boost. */
+export const boostOf = (offers) => offers.filter(({ kind }) => BOOST.test(kind)).reduce((most, { kind }) => Math.max(most, Number.parseFloat(kind)), 0) || 1;
+
 /**
  * Tell the rotation which accounts have a free weekly reset, and until when: it uses such an account past
  * its switching limit. Writes only when something changed.

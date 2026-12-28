@@ -180,26 +180,29 @@ export function windowLevel(limit, windowSecs, worked, now) {
  * Plays a burn forward across the pool for one window. The burn always draws from the account with
  * room whose reset comes first - its leftover is lost at that reset - and each account refills at its
  * reset. A free reset refills its account once more: when nothing is left anywhere, or at its deadline.
- * Returns when every account is empty with a reset still ahead, or nulls when the quota lasts.
+ * Returns when no account may be used further with a reset still ahead, or nulls when the quota lasts.
  *
- * @param {{used:number|null, resets:number|null, resetBy?:number|null}[]} accounts Never observed counts as
- *   full, refilling a whole window from now - the most it can hold back. `resetBy` is the deadline of an
- *   unused free reset.
+ * @param {{used:number|null, resets:number|null, resetBy?:number|null, bar?:(secsLeft:number, freeReset:boolean) => number}[]} accounts
+ *   Never observed counts as full, refilling a whole window from now - the most it can hold back. `resetBy` is
+ *   the deadline of an unused free reset. `bar` is up to what percent the account may be used, with so many
+ *   seconds left in its window and with or without that reset; 100 when left out.
  * @param {(t:number) => number} rateAt Percent of one account per second at time `t`, held for a step.
  */
 export function simulate(accounts, rateAt, windowSecs, now) {
   const lasts = { runsOutAt: null, resumesAt: null };
   const pool = accounts.map((a) => ({
-    left: a.used === null ? 100 : Math.max(0, 100 - a.used),
+    used: a.used ?? 0,
     resets: a.resets ?? now + windowSecs,
     resetBy: a.resetBy ?? Infinity,
+    bar: a.bar ?? (() => 100),
   }));
   if (pool.length === 0) return lasts;
   const lossAt = (a) => Math.min(a.resets, a.resetBy);
   const takeReset = (a) => {
-    a.left = 100;
+    a.used = 0;
     a.resetBy = Infinity;
   };
+  const barAt = (a, at) => a.bar(a.resets - at, a.resetBy < Infinity);
 
   let t = now;
   for (let step = 0; step < MAX_STEPS && t < now + windowSecs; step++) {
@@ -212,9 +215,10 @@ export function simulate(accounts, rateAt, windowSecs, now) {
     for (const a of pool) {
       if (a.resets < nextReset) nextReset = a.resets;
       if (lossAt(a) < nextLoss) nextLoss = lossAt(a);
-      if (a.left > 0 && (!drawing || lossAt(a) < lossAt(drawing))) drawing = a;
+      if ((!drawing || lossAt(a) < lossAt(drawing)) && a.used < barAt(a, t)) drawing = a;
       if (a.resetBy < (free?.resetBy ?? Infinity)) free = a;
     }
+    const bar = drawing && barAt(drawing, t);
     const stepEnd = Math.min(nextLoss, (Math.floor(t / STEP_SECS) + 1) * STEP_SECS);
     if (!drawing) {
       if (rate > 0 && free) {
@@ -222,17 +226,17 @@ export function simulate(accounts, rateAt, windowSecs, now) {
         continue;
       }
       if (rate > 0) return { runsOutAt: Math.round(t), resumesAt: nextReset };
-    } else if (rate > 0 && t + drawing.left / rate < stepEnd) {
-      t += drawing.left / rate;
-      drawing.left = 0;
+    } else if (rate > 0 && t + (bar - drawing.used) / rate < stepEnd) {
+      t += (bar - drawing.used) / rate;
+      drawing.used = bar;
       continue;
     } else if (rate > 0) {
-      drawing.left -= rate * (stepEnd - t);
+      drawing.used += rate * (stepEnd - t);
     }
     t = stepEnd;
     for (const a of pool) {
       if (a.resets <= t) {
-        a.left = 100;
+        a.used = 0;
         a.resets += windowSecs;
       }
       if (a.resetBy <= t) takeReset(a);

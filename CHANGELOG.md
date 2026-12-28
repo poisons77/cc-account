@@ -15,6 +15,10 @@ carries the same version: `/plugin update cc-account` to get it.
   the one of the account in use, which could look slow next to a stop.
 - When the account in use starts a new week, work moves to the account whose quota ends first. It stayed where it was
   until the next limit, and the week about to end was lost.
+- `fuel` pushes for what a reset is about to take away. It held the pace at one that lasts all week, and part was lost.
+- The forecast counts each account up to its switching limit. It counted to 100%, so the stop it showed was too late.
+- Before the price is learned, the dollars `fuel` gives other programs are closer to what a plan is worth, and follow a
+  boost such as `2x` while one is noted for every account.
 
 ## 0.18.2 - 2026-12-24
 

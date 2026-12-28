@@ -113,6 +113,29 @@ test('a week a boost mostly covers is used up before the boost ends, one begun l
   near(late.rate, 100 / 144, 0.02);
 });
 
+test('quota a reset is about to take away is used in time, though that pace could not last the week', () => {
+  const plan = fuelPlan([account('soon', 40, 20 * HOUR), account('late', 0, 6 * DAY)], NOW);
+  near(plan.rate, 60 / 20, 0.05);
+  near(plan.most, 60 / 20, 0.05);
+  assert.ok(plan.paces[1].rate < 2, 'slower once it is used');
+  assert.deepEqual([plan.stages[1].kind, plan.stages[1].account], ['week', 'soon']);
+});
+
+test('a boost that ends before the week takes nothing away, so it does not leave the account dry', () => {
+  const boosted = fuelPlan([account('work', 20, 60 * HOUR, { boostUntil: NOW + 40 * HOUR }), account('home', 100, 59 * HOUR)], NOW);
+  near(boosted.rate, 80 / 59, 0.05);
+});
+
+test('what is lost within the hour is asked for as if over a whole one', () => {
+  const plan = fuelPlan([account('soon', 90, HOUR / 4), account('late', 0, 6 * DAY)], NOW);
+  near(plan.rate, 10, 0.1);
+});
+
+test('a limit that rises only later is not run into before it does', () => {
+  const plan = fuelPlan([account('work', 80, 60 * HOUR, { bar: (left) => (left <= 20 * HOUR ? 99 : 90) })], NOW);
+  near(plan.rate, 10 / 40, 0.03);
+});
+
 test('no account gives no plan', () => {
   assert.deepEqual(fuelPlan([], NOW), { rate: 0, most: 0, paces: [], stages: [], until: null, freeAt: null });
 });

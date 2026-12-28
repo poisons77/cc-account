@@ -74,6 +74,16 @@ test('a free reset refills its account once: when nothing is left, or at its dea
   assert.equal(simulate([{ ...account, resetBy: NOW + 2 * DAY }], rate, WEEK, NOW).resumesAt, NOW + 6 * DAY);
 });
 
+test('an account counts up to its bar, which can rise late in its week or with a free reset', () => {
+  const rate = () => 1 / HOUR;
+  const dryAfter = (account) => Math.round((simulate([account], rate, WEEK, NOW).runsOutAt - NOW) / HOUR);
+  const account = { name: 'a', used: 80, resets: NOW + 6 * DAY };
+  assert.equal(dryAfter({ ...account, bar: () => 90 }), 10);
+  assert.equal(dryAfter({ ...account, bar: (left) => (left <= 140 * HOUR ? 95 : 90) }), 15);
+  assert.equal(dryAfter({ ...account, resetBy: NOW + 5 * DAY, bar: (left, freeReset) => (freeReset ? 99 : 90) }), 19 + 90);
+  assert.equal(simulate([{ ...account, used: 95, bar: () => 90 }], rate, WEEK, NOW).runsOutAt, NOW, 'past it already');
+});
+
 test('amounts are used up one after the other, and one that lasts longer has no end', () => {
   const rate = () => 1 / HOUR;
   assert.deepEqual(usedUpAt([2.5, 0, 4, 500], rate, NOW, WEEK), [NOW + 2.5 * HOUR, NOW + 2.5 * HOUR, NOW + 6.5 * HOUR, null]);
