@@ -23,7 +23,7 @@ export const ACCOUNT_TOOLS = [
       'accounts of this computer; `limits` hold the percent used and the unix second each starts again, `usable` and `reason` ' +
       'whether work can go there. pace: all Claude accounts together, in percent of one account per hour of work: `using` now, ' +
       '`lasts` what lasts, and `stopsAt` when everything is used up at this pace, null when it lasts. warnings: what to tell the ' +
-      'person, `urgent` first. renewal: the last sign-in started with renew_login.',
+      'person, `urgent` first; when they agree, call the tool in `action`. renewal: the last sign-in started with renew_login.',
     inputSchema: object({}),
     outputSchema: object(
       {

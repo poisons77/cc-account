@@ -230,7 +230,7 @@ test('over MCP a program takes an account, reports, and sees what others take le
   }
 
   const before = (await client.tool('fuel', {})).structuredContent;
-  assert.deepEqual(Object.keys(before).sort(), ['estimated', 'free', 'freeAt', 'most', 'pool', 'push', 'target', 'using', 'version'], 'no account in the answer');
+  assert.deepEqual(Object.keys(before).sort(), ['estimated', 'free', 'freeAt', 'most', 'pool', 'push', 'target', 'using', 'version', 'warnings'], 'the amounts name no account');
   assert.deepEqual([before.free, before.using, before.push], [null, null, null], 'the last hour is not measured yet');
   assert.equal(before.estimated, true);
   const after = (await client.tool('fuel', { program: 'other', taking: 1, share: 0.5 })).structuredContent;

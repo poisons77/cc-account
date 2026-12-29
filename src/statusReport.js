@@ -2,7 +2,7 @@ import { refreshAgents } from './agents.js';
 import { alerts } from './alerts.js';
 import { fuelReport } from './fuelReport.js';
 import { rotationOutlook } from './rotationConfig.js';
-import { alertTexts, forecastLine, limitName, questionReason } from './texts.js';
+import { alertTexts, canRenew,forecastLine, limitName, questionReason } from './texts.js';
 import { updateNews } from './updates.js';
 import { when } from './when.js';
 
@@ -56,21 +56,31 @@ function agentAccount({ name, windows = [], allowed, freeResets, readAt, problem
 }
 
 /**
- * What the person should be told now, the most pressing first, each `{ kind, level, account, text }`:
- * `level` is `urgent` (nothing works, or soon), `warn` or `info`.
+ * What the person should be told now, the most pressing first, each `{ id, kind, level, account, text, action }`:
+ * `level` is `urgent` (nothing works, or soon), `warn` or `info`. `id` stays the same while the warning does, so a
+ * program shows it once, and changes when it gets more pressing. `action` is the tool that settles it once the
+ * person agrees, as `{ tool, arguments }`, null where only the person can.
  */
 export function warningsOf(paths, now = Math.floor(Date.now() / 1000)) {
   const { question, hold, logins, offers, moved } = alertTexts(alerts(paths, now * 1000));
   const news = updateNews(paths, now * 1000);
+  const warning = (kind, level, account, text, { mark = '', action = null } = {}) => ({
+    id: [kind, account, mark].filter(Boolean).join(':'), kind, level, account, text, action,
+  });
   return [
-    ...(question ? [{ kind: 'question', level: 'urgent', account: question.name, text: `${questionReason(question, now)} Ask the person which account to use.` }] : []),
-    ...(hold ? [{ kind: 'no-quota', level: 'urgent', account: null, text: hold.text }] : []),
+    ...(question ? [warning('question', 'urgent', question.name, `${questionReason(question, now)} Ask the person which account to use.`)] : []),
+    ...(hold ? [warning('no-quota', 'urgent', null, hold.text)] : []),
     ...logins
-      .map(({ name, level, lane, text }) => ({ kind: lane ? 'lane-login' : 'login', level: level === 'warn' ? 'warn' : 'urgent', account: name, text }))
+      .map(({ name, level, lane, text }) =>
+        warning(lane ? 'lane-login' : 'login', level === 'warn' ? 'warn' : 'urgent', name, text, {
+          mark: level,
+          action: canRenew ? { tool: 'renew_login', arguments: { account: name, lane: Boolean(lane) } } : null,
+        }),
+      )
       .sort((a, b) => (b.level === 'urgent') - (a.level === 'urgent')),
-    ...offers.map(({ account, text }) => ({ kind: 'free-reset', level: 'warn', account, text })),
-    ...(moved ? [{ kind: 'switched', level: 'info', account: moved.to, text: moved.text }] : []),
-    ...(news ? [{ kind: 'update', level: 'info', account: null, text: news }] : []),
+    ...offers.map(({ account, full, text }) => warning('free-reset', 'warn', account, text, { mark: full ? 'full' : 'ending' })),
+    ...(moved ? [warning('switched', 'info', moved.to, moved.text, { mark: moved.at })] : []),
+    ...(news ? [warning('update', 'info', null, news.text, { mark: `${news.version}:${news.state}`, action: news.state === 'installed' ? null : { tool: 'update', arguments: {} } })] : []),
   ];
 }
 

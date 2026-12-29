@@ -54,7 +54,7 @@ test('a version is installed by itself once it is a day old, and the person is t
   setUpdateMode(paths, 'auto');
   assert.deepEqual(look(), { installed: '1.1.0', previous: '1.0.0', available: null });
   assert.deepEqual(installs(), ['1.1.0']);
-  assert.equal(updateNews(paths, NOW + 1000), 'cc-account is now 1.1.0; it was 1.0.0.');
+  assert.deepEqual(updateNews(paths, NOW + 1000), { state: 'installed', version: '1.1.0', text: 'cc-account is now 1.1.0; it was 1.0.0.' });
   assert.equal(updateNews(paths, NOW + DAY), null);
   assert.deepEqual(look(), { installed: '1.1.0', previous: null, available: null });
 });
@@ -69,7 +69,7 @@ test('a version that does not start is taken back, and not tried again by itself
   assert.throws(() => look(), /1\.1\.0 could not be installed\. 1\.0\.0 is still in use/);
   assert.deepEqual(installs(), ['1.1.0', '1.0.0']);
   assert.equal(readJson(path.join(npm, 'root', 'cc-account', 'package.json')).version, '1.0.0');
-  assert.match(updateNews(paths, NOW), /1\.1\.0 could not be installed/);
+  assert.match(updateNews(paths, NOW).text, /1\.1\.0 could not be installed/);
   assert.equal(look().installed, '1.0.0');
   assert.equal(installs().length, 2);
   assert.equal(fs.existsSync(`${paths.updateState}.lock`), false);
@@ -85,9 +85,10 @@ test('by default the person is asked, and nothing is installed', () => {
   assert.equal(updateMode(paths), 'ask');
   assert.equal(look({ install: false }).available, '1.1.0');
   assert.deepEqual(installs(), []);
-  assert.match(updateNews(paths, NOW), /1\.1\.0 is out\. Ask the person/);
+  assert.match(updateNews(paths, NOW).text, /1\.1\.0 is out\. Ask the person/);
   login(paths, 'work@example.com');
-  assert.deepEqual(warningsOf(paths, Math.floor(NOW / 1000)).map(({ kind, level }) => [kind, level]), [['update', 'info']]);
+  const [warning, ...others] = warningsOf(paths, Math.floor(NOW / 1000));
+  assert.deepEqual([warning.id, warning.level, warning.action, others], ['update:1.1.0:available', 'info', { tool: 'update', arguments: {} }, []]);
 });
 
 test('the setting is one of three, and off looks for nothing', () => {

@@ -403,6 +403,10 @@ For a program that runs agents itself:
 The accounts handed out are the ones with a lane, and no answer ever holds a token. A client subscribed to the resource `cc-account://fuel` or
 `cc-account://status` is told when that answer changes enough to act on.
 
+`status` and `fuel` also carry the warnings for the person, such as a login to renew, each with the call that settles it.
+**Building a program on this?** [`docs/integration.md`](docs/integration.md) says what to show, how fast to work and
+which account to run on, with a complete example.
+
 When work moves to another account, its conversation is copied there, and `allowAccountSwitch` says to
 resume it with `claude -p --resume <id> --allow-account-switch`.
 

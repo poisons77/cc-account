@@ -43,7 +43,7 @@ const TOOLS = [
       'divided by using, so 1.5 means half as much again. free, using and push are null while the last hour is not ' +
       'measured. freeAt: with nothing to use now, the unix second when there is again. estimated: true until the ' +
       'dollars are learned from the costs reported with give_back_account. pool: the same on every machine that ' +
-      'shares these amounts, so count them once there.',
+      'shares these amounts, so count them once there. warnings: what your person should be told, the same as in status.',
     inputSchema: object({
       model: text('Plan for this model where it has a limit of its own, such as Fable.'),
       program: text('Your program\'s name. Needed with `taking`.'),
@@ -61,8 +61,9 @@ const TOOLS = [
         push: { type: ['number', 'null'] },
         freeAt: { type: ['number', 'null'] },
         estimated: { type: 'boolean' },
+        warnings: { type: 'array', items: { type: 'object' } },
       },
-      ['version', 'pool', 'free', 'target', 'most', 'using', 'push', 'freeAt', 'estimated'],
+      ['version', 'pool', 'free', 'target', 'most', 'using', 'push', 'freeAt', 'estimated', 'warnings'],
     ),
     annotations: { readOnlyHint: true },
   },
@@ -151,6 +152,7 @@ async function fuelAnswer(paths, { model = null, program = null, taking, share =
     push: using > 0 ? report.rate / using : null,
     freeAt: report.freeAt,
     estimated: learned === null,
+    warnings: warningsOf(paths),
   };
 }
 
@@ -164,7 +166,7 @@ const PROGRAM_HANDLERS = {
   give_back_account: endLease,
 };
 
-const toldBy = ({ accounts, warnings }) => JSON.stringify([accounts.find(({ active }) => active)?.name, warnings.map((warning) => warning.text)]);
+const toldBy = ({ accounts, warnings }) => JSON.stringify([accounts.find(({ active }) => active)?.name, warnings.map(({ id }) => id)]);
 
 /**
  * What a client can subscribe to, by address: the tool that gives the answer, `look`, a quick reading of it, and

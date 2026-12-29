@@ -4,6 +4,18 @@ Every release since 0.4.0 is also on [GitHub Releases](https://github.com/poison
 and every release on npm as [`cc-account`](https://www.npmjs.com/package/cc-account). The plugin
 carries the same version: `/plugin update cc-account` to get it.
 
+## 0.21.0 - 2026-12-29
+
+**Added**
+
+- A guide for programs that use cc-account over MCP: [`docs/integration.md`](docs/integration.md).
+- Every warning over MCP has an `id`, to show it once, and an `action`, the call that settles it, such as renewing a login.
+  `fuel` carries the warnings too, so a program that only asks how fast to work hears them.
+
+**Fixed**
+
+- A program that follows `cc-account://status` hears of a warning once, not each time its remaining hours change.
+
 ## 0.20.0 - 2026-12-29
 
 **Added**

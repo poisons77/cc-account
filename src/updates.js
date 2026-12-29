@@ -134,14 +134,20 @@ export function updateDue(paths, now = Date.now()) {
   }
 }
 
-/** What the person should hear about updates, or null: a version just put in, one that failed, or one to ask about. */
+/**
+ * What the person should hear about updates, as `{ state, version, text }`, or null: a version just `installed`, one
+ * that `failed`, or one `available` to ask about.
+ */
 export function updateNews(paths, now = Date.now()) {
   const mode = updateMode(paths);
   if (mode === 'off') return null;
   const { available, installed, previous, at, failed } = readState(paths);
-  if (installed && now - at < DAY_MS) return `cc-account is now ${installed}; it was ${previous}.`;
+  const news = (state, release, text) => ({ state, version: release, text });
+  if (installed && now - at < DAY_MS) return news('installed', installed, `cc-account is now ${installed}; it was ${previous}.`);
   // Installed by hand since the last look: this copy is that version already.
   if (!available || !isNewer(available, version)) return null;
-  if (failed === available) return `cc-account ${available} could not be installed, so the version before it stays. It is tried again with: cc-account update.`;
-  return mode === 'ask' ? `cc-account ${available} is out. Ask the person whether to install it now.` : null;
+  if (failed === available) {
+    return news('failed', available, `cc-account ${available} could not be installed, so the version before it stays. It is tried again with: cc-account update.`);
+  }
+  return mode === 'ask' ? news('available', available, `cc-account ${available} is out. Ask the person whether to install it now.`) : null;
 }

@@ -85,6 +85,10 @@ test('status says what to tell the person, the most pressing first', async () =>
   const { warnings, accounts } = await answer('status');
   assert.deepEqual(warnings.map(({ kind, level, account }) => [kind, level, account]), [['no-quota', 'urgent', null], ['login', 'warn', 'home']]);
   assert.match(warnings[0].text, /^All accounts are out of quota/);
+  assert.deepEqual(warnings.map(({ id }) => id), ['no-quota', 'login:home:warn']);
+  const renew = process.platform === 'darwin' ? null : { tool: 'renew_login', arguments: { account: 'home', lane: false } };
+  assert.deepEqual(warnings.map(({ action }) => action), [null, renew]);
+  assert.deepEqual((await answer('fuel')).warnings, warnings, 'a program that only asks how much to use hears it too');
   assert.deepEqual(accounts.map(({ usable, reason }) => [usable, reason]), [[false, 'full'], [false, 'full']]);
 });
 
