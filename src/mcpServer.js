@@ -3,6 +3,7 @@ import path from 'node:path';
 
 import { accountDir } from './accounts.js';
 import { ACCOUNT_TOOLS, accountHandlers } from './accountTools.js';
+import { connectorsContext } from './connectors.js';
 import { fuelReport } from './fuelReport.js';
 import { readJson, readJsonOr } from './jsonFile.js';
 import { parseLine, readLines } from './jsonLines.js';
@@ -100,16 +101,21 @@ const INSTRUCTIONS =
   '`renew_login` and `change_setting` when they ask for it. `fuel` and the tools that take, renew and give back an account ' +
   'are for programs that start agents themselves.';
 
-/** What an agent is told when it connects: what the tools are for, and what its person should hear now. */
-function instructionsFor(paths) {
-  let warnings = [];
+/**
+ * What an agent is told when it connects: what the tools are for, what its person should hear now, and in
+ * Claude Code, the only one that has them, the connectors of the other accounts.
+ */
+function instructionsFor(paths, client) {
+  const parts = [INSTRUCTIONS];
   try {
-    warnings = warningsOf(paths).filter(({ level }) => level !== 'info');
+    const warnings = warningsOf(paths).filter(({ level }) => level !== 'info');
+    if (warnings.length > 0) parts.push(`Tell the person in your first reply:\n${warnings.map((warning) => `- ${warning.text}`).join('\n')}`);
+    const connectors = client === 'claude-code' ? connectorsContext(paths) : null;
+    if (connectors) parts.push(connectors);
   } catch {
     // A connection never fails for a warning; `status` says what is wrong.
   }
-  if (warnings.length === 0) return INSTRUCTIONS;
-  return `${INSTRUCTIONS}\n\nTell the person in your first reply:\n${warnings.map((warning) => `- ${warning.text}`).join('\n')}`;
+  return parts.join('\n\n');
 }
 
 /**
@@ -246,11 +252,11 @@ export function runMcpServer(paths, { input, output, lookEveryMs = EVERY_MINUTE_
     }
 
     const methods = {
-      initialize: ({ protocolVersion } = {}) => ({
+      initialize: ({ protocolVersion, clientInfo } = {}) => ({
         protocolVersion: PROTOCOLS.includes(protocolVersion) ? protocolVersion : PROTOCOLS[1],
         capabilities: { tools: {}, resources: { subscribe: true } },
         serverInfo: { name: 'cc-account', version },
-        instructions: instructionsFor(paths),
+        instructions: instructionsFor(paths, clientInfo?.name),
       }),
       ping: () => ({}),
       'tools/list': () => ({ tools: TOOLS }),

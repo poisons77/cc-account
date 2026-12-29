@@ -18,6 +18,11 @@ function readJson(file) {
   }
 }
 
+if (command === '--version') {
+  console.log('0.0.0 (fake)');
+  process.exit(0);
+}
+
 if (command === '-p') {
   // The one-off run that sends a mail: FAKE_MAIL_LOG gets the mail, unless FAKE_MAIL_FAILS has its server in it.
   const tool = args[args.indexOf('--allowedTools') + 1];

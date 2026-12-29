@@ -41,7 +41,14 @@ Requires Node 22+ and the `claude` CLI on `PATH`.
 
 ```console
 npm install -g cc-account
+cc-account setup
 ```
+
+`setup` finds Claude Code, Codex and Antigravity on this computer and connects cc-account to each over MCP, through that
+agent's own program. From then on, ask any of them: "how much quota is left?", "switch to work", "renew my login". Claude Code
+also gets the [status line](#status-line) if it has none, and uses a connected `chrome-<account>` instead of its own Chrome
+tools, which are hidden while one is connected. Run it again whenever you add an agent; what is there already stays.
+`cc-account setup --remove` takes it all out.
 
 Or as a Claude Code plugin, which needs no `PATH` entry and adds a slash command:
 
@@ -354,8 +361,8 @@ An account without a lane is read only while it is the live one, so it is chosen
 
 ### For other agents and programs, over MCP
 
-Any agent or program that speaks MCP can use cc-account. It starts `cc-account mcp` as a stdio MCP server, which
-ends with it:
+`cc-account setup` connects Claude Code, Codex and Antigravity. Any other agent or program that speaks MCP can use
+cc-account too. It starts `cc-account mcp` as a stdio MCP server, which ends with it:
 
 ```json
 { "command": "cc-account", "args": ["mcp"] }
@@ -392,6 +399,7 @@ resume it with `claude -p --resume <id> --allow-account-switch`.
 
 | Command | Effect |
 |---|---|
+| `setup [--remove]` | Connect cc-account to Claude Code, Codex and Antigravity over MCP, those that are on this computer, and give Claude Code the status line. `--remove` takes it all out again. |
 | `add [name]` | Sign a new account in through a private browser window and save it, leaving the live account logged in. Name defaults to the email local part. |
 | `save [name]` | Snapshot the logged-in account. Name defaults to the email local part. |
 | `remove <name>` | Delete a snapshot. The live account cannot be removed. |

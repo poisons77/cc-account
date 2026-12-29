@@ -4,6 +4,15 @@ Every release since 0.4.0 is also on [GitHub Releases](https://github.com/poison
 and every release on npm as [`cc-account`](https://www.npmjs.com/package/cc-account). The plugin
 carries the same version: `/plugin update cc-account` to get it.
 
+## Unreleased
+
+**Added**
+
+- `cc-account setup` connects cc-account to Claude Code, Codex and Antigravity, those that are on the computer, and gives
+  Claude Code the status line. `--remove` takes it all out again.
+- After `setup`, Claude Code's own Chrome tools are hidden while a `chrome-<account>` connector is connected, so the right
+  Chrome is used by itself. Over MCP, Claude Code also hears which connectors it has.
+
 ## 0.19.0 - 2026-12-29
 
 **Added**

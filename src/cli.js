@@ -13,6 +13,7 @@ import { rotationOutlook, rotationQuestion } from './rotationConfig.js';
 import { resolvePaths } from './paths.js';
 import { readRotationState } from './rotationState.js';
 import { applySetting, describeSettings } from './settings.js';
+import { setUp } from './setup.js';
 import { usesKeychain } from './credentials.js';
 import { readJsonOr } from './jsonFile.js';
 import { assertLaneServes, ensureLane, expiringLogins, laneDir, laneHeaders } from './lanes.js';
@@ -27,12 +28,13 @@ import {
   attachConnector,
   builtInChromeOn,
   connectedChrome,
-  connectedServers,
+  connectorsContext,
   detachConnector,
   listConnectors,
   parseConnection,
   servedByCopies,
   shareConnector,
+  syncBuiltInChrome,
   syncClaudeAiConnectors,
   unshareConnector,
   autoConnect,
@@ -59,6 +61,8 @@ const WARNING_DAYS = EXPIRY_WARNING_MS / DAY_MS;
 
 const HELP = `cc-account - switch the active Claude Code account.
 
+  setup           Connect cc-account to Claude Code, Codex and Antigravity, those that are on this
+                  computer, and give Claude Code the status line. --remove takes it all out again.
   add [name]      Sign a new account in through a private browser window and save it.
                   The live account stays logged in. Name defaults to the email local part.
   save [name]     Snapshot the logged-in account. Name defaults to the email local part.
@@ -347,6 +351,7 @@ const readStdin = async () => {
 function syncClaudeAi({ quiet = false } = {}) {
   try {
     const { off, on } = syncClaudeAiConnectors(paths);
+    syncBuiltInChrome(paths);
     if (quiet) return;
     const served = servedByCopies(paths);
     for (const server of off) console.log(`Turned off '${server}' in every session, served by ${served[server].join(', ')}.`);
@@ -364,35 +369,16 @@ function reportAutoConnect({ connected, disconnected }) {
   if (connected.length + disconnected.length > 0) console.log('New sessions have the change; in a running one, run /mcp.');
 }
 
-/** The daily pass's last changes, in one sentence for the sessions that start within a day of it. */
-function recentAutoConnect() {
-  const log = readJsonOr(paths.autoConnectLog, null);
-  if (!log || Date.now() - Date.parse(log.at) > 24 * 60 * 60 * 1000) return null;
-  const parts = [
-    log.connected.length > 0 && `connected ${log.connected.join(', ')}`,
-    log.disconnected.length > 0 && `disconnected ${log.disconnected.join(', ')}`,
-  ].filter(Boolean);
-  return parts.length > 0 ? `Today cc-account ${parts.join(' and ')}; tell the user once, in one line.` : null;
-}
-
-/**
- * What a starting session is told about the connectors cc-account connected, so it knows them by
- * name and uses them before Claude Code's own Claude in Chrome; null when none are connected.
- */
-function connectorsContext() {
-  const servers = Object.keys(connectedServers(paths)).sort();
-  if (servers.length === 0) return null;
-  const [chrome] = connectedChrome(paths);
-  const browser = chrome
-    ? ` For any browser work use the ${chrome} tools (mcp__${chrome}__*), not claude-in-chrome: ` +
-      `${chrome} reaches the user's Chrome whichever Claude account is live, and the built-in one may not.`
-    : '';
-  const recent = recentAutoConnect();
-  return (
-    `cc-account connected these MCP servers from the user's other Claude accounts; each name ends ` +
-    `with the account it belongs to: ${servers.join(', ')}.${browser} If their tools are missing, ` +
-    `the user can load them with /mcp.${recent ? ` ${recent}` : ''}`
-  );
+/** What `setup` did for each agent, in words. */
+function reportSetup({ agents, statusLine, chrome }, remove) {
+  for (const { name: agent, found, done, problem } of agents) {
+    const outcome = !found ? 'not on this computer' : !done ? `not ${remove ? 'removed' : 'connected'}: ${problem}` : remove ? 'cc-account taken out' : 'connected';
+    console.log(`${agent.padEnd(12)} ${outcome}`);
+  }
+  if (statusLine === 'added') console.log("\nClaude Code shows cc-account's status line.");
+  if (statusLine === 'kept') console.log('\nClaude Code keeps the status line it has. For this one: cc-account statusline --setup');
+  if (chrome) console.log(`Claude Code uses ${chrome} for the browser, and its own Chrome tools are hidden.`);
+  if (agents.some(({ done }) => done)) console.log(`\nSessions that start from now on ${remove ? 'are without it' : 'have it'}.`);
 }
 
 /**
@@ -550,6 +536,14 @@ try {
     break;
   }
 
+  case 'setup': {
+    const remove = flags.has('--remove');
+    const done = setUp(paths, { remove });
+    reportSetup(done, remove);
+    if (done.agents.some(({ problem }) => problem)) process.exitCode = 1;
+    break;
+  }
+
   case 'mcp': {
     // A stdio MCP server: nothing else may print here. Ends with the program that started it.
     await runMcpServer(paths, { input: process.stdin, output: process.stdout, everyMinute: () => minuteRound(paths) });
@@ -639,7 +633,7 @@ try {
   case 'connectors': {
     // The plugin's hooks: they read one file and start nothing, as every session runs them.
     if (flags.has('--hook')) {
-      const context = connectorsContext();
+      const context = connectorsContext(paths);
       if (context) console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: context } }));
       break;
     }

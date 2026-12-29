@@ -53,7 +53,8 @@ export function parseConnection(paths, spec) {
 
 const cacheFile = (paths, name) => path.join(accountDir(paths, name), 'connectors.json');
 
-const userServers = (paths) => readJsonOr(paths.configJson, {})?.mcpServers ?? {};
+/** The MCP servers every session of the person has, by name, as Claude Code keeps them. */
+export const userServers = (paths) => readJsonOr(paths.configJson, {})?.mcpServers ?? {};
 
 /** The account an entry was attached for by cc-account, or null for anyone else's entry. */
 function attachedFor(entry) {
@@ -172,7 +173,12 @@ function register(paths, name, server, entry) {
   if (existing && attachedFor(existing) !== name) {
     throw new Error(`A server called ${server} already exists in Claude Code and is not this connector. Nothing was changed.`);
   }
-  if (existing) unregister(server);
+  if (existing) removeUserServer(server);
+  addUserServer(server, entry);
+}
+
+/** Add an MCP server for every session of the person, through Claude Code. */
+export function addUserServer(server, entry) {
   const { status, stderr } = runClaude(['mcp', 'add-json', '--scope', 'user', server, JSON.stringify(entry)], {
     encoding: 'utf8',
     stdio: ['ignore', 'ignore', 'pipe'],
@@ -279,7 +285,8 @@ const attachedServers = (paths, name) =>
     .filter(([, entry]) => attachedFor(entry) === name)
     .map(([server]) => server);
 
-const unregister = (server) => runClaude(['mcp', 'remove', '--scope', 'user', server], { stdio: 'ignore' });
+/** Take an MCP server out of every session of the person, through Claude Code. */
+export const removeUserServer = (server) => runClaude(['mcp', 'remove', '--scope', 'user', server], { stdio: 'ignore' });
 
 /**
  * Take connector `wanted` of account `name` out of every session, named as `connect` takes it; the
@@ -297,14 +304,14 @@ export function detachConnector(paths, name, wanted) {
   // Disconnected on purpose: the daily pass must not connect it again.
   const entry = userServers(paths)[found.server];
   if (entry?.url?.startsWith(`${PROXY}/`)) noteChoice(paths, name, serviceOfEntry(entry, name, cachedClaudeAi(paths)), false);
-  unregister(found.server);
+  removeUserServer(found.server);
   return found.server;
 }
 
 /** Take every connector of account `name` out of every session; the server names removed. */
 export function detachAll(paths, name) {
   const servers = attachedServers(paths, name);
-  for (const server of servers) unregister(server);
+  for (const server of servers) removeUserServer(server);
   return servers;
 }
 
@@ -439,7 +446,7 @@ export async function autoConnect(paths, { force = [], share = null, now = Date.
       register(paths, connector.name, server, entryFor({ kind: 'claude-ai', id: connector.id }, connector.name));
       changes.connected.push(server);
     } else if (service === share && attachedFor(entry) === connector.name) {
-      unregister(server);
+      removeUserServer(server);
       changes.disconnected.push(server);
     }
   }
@@ -539,6 +546,65 @@ export function laneTokens(paths) {
 /** The connected Chrome connectors, by server name; the first is the one a session should use. */
 export const connectedChrome = (paths) =>
   Object.keys(connectedServers(paths)).filter((server) => server.startsWith('chrome-'));
+
+const BUILT_IN_CHROME = 'mcp__claude-in-chrome';
+const HIDDEN = 'builtInChromeHidden';
+
+/**
+ * Keep Claude Code's own Chrome tools out of its sessions while a chrome-<account> connector does their
+ * work, through `permissions.deny` in its user settings. `hide` starts or ends that; without it, what
+ * was started before follows the connectors, so the tools are back once none is connected. The entry is
+ * taken out only when it was put in here, and every other setting is left as it is.
+ */
+export function syncBuiltInChrome(paths, { hide } = {}) {
+  const own = readJsonOr(paths.settings, {}) ?? {};
+  const settings = readJsonIfPresent(paths.claudeSettings, {});
+  const denied = settings.permissions?.deny ?? [];
+  if (!Array.isArray(denied)) throw new Error(`permissions.deny in ${paths.claudeSettings} is not a list. Nothing was changed.`);
+  const there = denied.includes(BUILT_IN_CHROME);
+  if (!own[HIDDEN] && (!hide || there)) return;
+
+  const wanted = hide !== false && connectedChrome(paths).length > 0;
+  if (wanted !== there) {
+    const deny = wanted ? [...denied, BUILT_IN_CHROME] : denied.filter((rule) => rule !== BUILT_IN_CHROME);
+    writeJsonAtomic(paths.claudeSettings, { ...settings, permissions: { ...settings.permissions, deny } });
+  }
+  if (hide === undefined || hide === own[HIDDEN]) return;
+  const { [HIDDEN]: dropped, ...rest } = own;
+  fs.mkdirSync(paths.store, { recursive: true, mode: 0o700 });
+  writeJsonAtomic(paths.settings, hide ? { ...rest, [HIDDEN]: true } : rest);
+}
+
+/** The daily pass's last changes, in one sentence for the sessions that start within a day of it. */
+function recentAutoConnect(paths) {
+  const log = readJsonOr(paths.autoConnectLog, null);
+  if (!log || Date.now() - Date.parse(log.at) > DAY_MS) return null;
+  const parts = [
+    log.connected.length > 0 && `connected ${log.connected.join(', ')}`,
+    log.disconnected.length > 0 && `disconnected ${log.disconnected.join(', ')}`,
+  ].filter(Boolean);
+  return parts.length > 0 ? `Today cc-account ${parts.join(' and ')}; tell the user once, in one line.` : null;
+}
+
+/**
+ * What a starting Claude Code session is told about the connectors cc-account connected, so it knows them
+ * by name and uses them before Claude Code's own Claude in Chrome; null when none are connected.
+ */
+export function connectorsContext(paths) {
+  const servers = Object.keys(connectedServers(paths)).sort();
+  if (servers.length === 0) return null;
+  const [chrome] = connectedChrome(paths);
+  const browser = chrome
+    ? ` For any browser work use the ${chrome} tools (mcp__${chrome}__*), not claude-in-chrome: ` +
+      `${chrome} reaches the user's Chrome whichever Claude account is live, and the built-in one may not.`
+    : '';
+  const recent = recentAutoConnect(paths);
+  return (
+    `cc-account connected these MCP servers from the user's other Claude accounts; each name ends ` +
+    `with the account it belongs to: ${servers.join(', ')}.${browser} If their tools are missing, ` +
+    `the user can load them with /mcp.${recent ? ` ${recent}` : ''}`
+  );
+}
 
 /** Whether Claude Code's own Claude in Chrome is on, which a session would see beside chrome-<account>. */
 export const builtInChromeOn = (paths) => readJsonOr(paths.configJson, {})?.claudeInChromeDefaultEnabled === true;
