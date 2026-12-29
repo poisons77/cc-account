@@ -1,5 +1,5 @@
 import { EXPIRY_URGENT_MS } from './accounts.js';
-import { barOf, inRotation, modeOf, windowRooms } from './bars.js';
+import { barOf, inRotation, LAST_SECS, modeOf, windowRooms } from './bars.js';
 import { RESET_BAR } from './fuel.js';
 import { fuelReport } from './fuelReport.js';
 import { readJsonOr, writeJsonAtomic } from './jsonFile.js';
@@ -51,6 +51,9 @@ export function rankAccounts(report, rotation, now) {
  *
  * `fullAt` is when each usable account reaches its weekly limit, by name: the live one is used first, the
  * others in the order of the ranking. Null for one that lasts the week, or without a work pattern.
+ *
+ * `ending` is what the live account has left in the last hours of its week, `{ name, left, resets }`: it is lost at
+ * the reset, so slowing down before then saves nothing, whatever the rest of the week allows. Null otherwise.
  */
 function forecast(report, rotation, ranked, ledger, activity, now) {
   const counted = report.accounts.filter(({ name }) => ranked.some((entry) => entry.name === name && entry.reason !== 'login'));
@@ -81,6 +84,11 @@ function forecast(report, rotation, ranked, ledger, activity, now) {
   const work = outlook({ accounts: limited, rooms, ledger, activity, limit, lastHour: report.using, windowSecs: WEEK, now });
   const flat = () => (burn > 0 ? simulate(limited, () => (burn * 100) / WEEK, WEEK, now) : { runsOutAt: null, resumesAt: null });
   const { runsOutAt, resumesAt } = work ?? flat();
+  const [live] = line;
+  const left = Math.round(rooms[0] ?? 0);
+  const endsSoon = live?.active && live.week.resets > now && live.week.resets - now <= LAST_SECS;
+  // With everything used up before that reset, slowing down does help.
+  const ending = endsSoon && left > 0 && !(runsOutAt !== null && runsOutAt < live.week.resets) ? { name: live.name, left, resets: live.week.resets } : null;
   return {
     at: now,
     window: 'seven_day',
@@ -91,6 +99,7 @@ function forecast(report, rotation, ranked, ledger, activity, now) {
     accounts,
     runsOutAt,
     resumesAt,
+    ending,
     fullAt: Object.fromEntries(line.map(({ name }, index) => [name, work?.usedUp[index] ?? null])),
   };
 }

@@ -4,6 +4,14 @@ Every release since 0.4.0 is also on [GitHub Releases](https://github.com/poison
 and every release on npm as [`cc-account`](https://www.npmjs.com/package/cc-account). The plugin
 carries the same version: `/plugin update cc-account` to get it.
 
+## 0.21.1 - 2026-12-29
+
+**Fixed**
+
+- In the last 5 hours before the live account's weekly reset, the status line says what is left to use (`use 6% by 17:00`)
+  instead of to slow down: that quota is lost at the reset, so slowing down saves nothing.
+- `fuel` says to keep the pace when it is within a tenth of the best one.
+
 ## 0.21.0 - 2026-12-29
 
 **Added**

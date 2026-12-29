@@ -127,10 +127,12 @@ function renderCache(payload, ctx) {
  * is one instruction: a green up arrow and how much faster the pool allows (`↑40%`), or a red down
  * arrow and how much to ease off (`↓25%`) with when it stops and for how long (`stop Fri 19:15
  * -36h`). Without one yet, the burn against what the pool sustains (N accounts sustain N.0x), then
- * the stop or `ok`.
+ * the stop or `ok`. In the last hours of the live account's week, what is left of it to use (`use 6% by
+ * 17:00`): it is lost then, so there is nothing to slow down for.
  */
 function poolOutlook(forecast, { c, cfg, now }) {
   if (!forecast || !(forecast.sustainable >= 2)) return '';
+  if (forecast.ending?.resets > now) return c.green(`use ${forecast.ending.left}% by ${clock(forecast.ending.resets, now).replace('today ', '')}`);
   const gap =
     typeof forecast.resumesAt === 'number' ? ` -${Math.round((forecast.resumesAt - forecast.runsOutAt) / 3600)}h` : '';
   const stop = typeof forecast.runsOutAt === 'number' ? ` stop ${clock(forecast.runsOutAt, now)}${gap}` : '';

@@ -65,6 +65,10 @@ export function forecastLine(forecast) {
   if (!forecast) return null;
   const pace = paceText(forecast);
   if (pace === null) return `${forecast.sustainable} accounts in rotation; the current burn is not measured yet.`;
+  if (forecast.ending?.resets > Date.now() / 1000) {
+    const { name, left, resets } = forecast.ending;
+    return `${pace} '${name}' has ${left}% left to use by ${when(resets)}: slowing down before then saves nothing.`;
+  }
   if (!forecast.runsOutAt) return `${pace} At this pace the quota lasts until the resets.`;
   const back = forecast.resumesAt ? `, back ${when(forecast.resumesAt)}` : '';
   return `${pace} At this pace every account runs out ${when(forecast.runsOutAt)}${back}.`;

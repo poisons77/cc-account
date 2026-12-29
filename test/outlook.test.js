@@ -8,6 +8,7 @@ import { fuelReport } from '../src/fuelReport.js';
 import { publishOutlook } from '../src/outlook.js';
 import { rotationOutlook } from '../src/rotationConfig.js';
 import { updateRotationState } from '../src/rotationState.js';
+import { forecastLine } from '../src/texts.js';
 import { sandbox } from './helpers.js';
 
 const DAY = 86400;
@@ -101,6 +102,20 @@ test('the forecast goes by the last hour, as fuel does, and by the usual pace af
 
   const idle = forecastOf([[4, 23], [3, 32], [2, 41], [1, 50], [0, 50]]);
   assert.ok(idle.rate > 3, `${idle.rate}% an hour`);
+});
+
+test('in the last hours of the live week the forecast says what is left to use, up to 99%', () => {
+  const endingOf = (work, home = [20, 5 * DAY]) => {
+    const [used] = work;
+    accounts({ work, home }, { work: [[now - 3600, used - 4], [now, used]] });
+    publishOutlook(paths, now);
+    return rotationOutlook(paths, now).forecast.ending;
+  };
+  assert.deepEqual(endingOf([93, 7200]), { name: 'work', left: 6, resets: now + 7200 });
+  assert.match(forecastLine(rotationOutlook(paths, now).forecast), /'work' has 6% left to use by .+: slowing down before then saves nothing\.$/);
+  assert.equal(endingOf([80, 6 * 3600]), null, 'more than five hours away');
+  assert.equal(endingOf([99, 7200]), null, 'nothing left to use');
+  assert.equal(endingOf([97, 4 * 3600], [95, 5 * DAY]), null, 'everything runs out before the reset');
 });
 
 test('a free weekly reset not used yet raises what the forecast allows', () => {

@@ -301,6 +301,9 @@ test('with a work pattern the pool says how far to push or slow down', () => {
   assert.equal(poolLine(over), 'Pool: ↓24% stop Thu 02:00 -26h');
   assert.equal(poolLine(over, { ascii: true }), 'Pool: v24% stop Thu 02:00 -26h');
   assert.equal(poolLine({ ...pool, allowed: 50, rate: 0.1 }), 'Pool: ↑999%', 'capped');
+  const ending = { name: 'work', left: 6, resets: 1800000000 + 2 * 3600 };
+  assert.match(poolLine({ ...over, ending }), /^Pool: use 6% by \d\d:\d\d$/, 'lost at the reset, so nothing to slow down for');
+  assert.equal(poolLine({ ...over, ending: { ...ending, resets: 1800000000 } }), 'Pool: ↓24% stop Thu 02:00 -26h', 'the reset has come');
 });
 
 test('a config that failed to load is flagged at the end of the line', () => {

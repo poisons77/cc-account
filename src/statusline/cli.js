@@ -39,7 +39,8 @@ SEGMENTS
   Session: 12% (4h37m)               5-hour rolling window
   Week:    71% (2d1h) 1.00x Tue 16:26   used%, time left, burn pace, projected 100%
   Pool: 35% ↓22% stop Fri 17:45 -37h   this session's share of the last hour's spend; with
-                                     rotation, ↑ push / ↓ slow down, and when all accounts run dry
+                                     rotation, ↑ push / ↓ slow down, and when all accounts run dry;
+                                     'use 6% by 17:00' is quota lost at that reset if left
   Cache: 42% cold in 12m (270k)      how full this conversation is (what /compact clears), and
                                      a warning before a large prompt cache expires
   Week 1h7m to 100% (22:13)      the last hour's rate hits the wall before the reset

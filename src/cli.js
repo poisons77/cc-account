@@ -217,7 +217,7 @@ function fuelText(report, now = Math.floor(Date.now() / 1000)) {
     lines.push(
       report.using === null
         ? 'The last hour is not measured yet: ask again in an hour.'
-        : `The last hour used ${perHour(report.using)}: ${Math.abs(report.free) < 0.1 ? 'keep this pace.' : report.free > 0 ? `${perHour(report.free)} an hour more is free.` : `slow down by ${perHour(-report.free)} an hour.`}`,
+        : `The last hour used ${perHour(report.using)}: ${Math.abs(report.free) < Math.max(0.1, report.rate / 10) ? 'keep this pace.' : report.free > 0 ? `${perHour(report.free)} an hour more is free.` : `slow down by ${perHour(-report.free)} an hour.`}`,
     );
     if (report.paces.length > 1) {
       lines.push('', 'The pace that wastes nothing:', ...report.paces.map((pace) => `  until ${when(pace.until)}  ${perHour(pace.rate)} an hour`));
