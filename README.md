@@ -445,6 +445,9 @@ stay as they are. Set `cc-account statusline` as the status line, then remove cc
 Set it in `/cc-account config`: which accounts take turns, and how full each may get. When the switch comes
 is under [Automatic switching](#automatic-switching).
 
+In the last 5 hours before its weekly reset an account is used up to 99%, because what is left then is lost. Change
+that, or turn it off, for all accounts or for one, in the same place.
+
 `rotate` picks the best account at any moment, `status` shows each account's last reading, and `list` adds a
 forecast for all of them, up to their switching limits, from what the last hour used, the hours you work and the free
 weekly resets noted with `offer`. After an idle hour it goes by your usual pace:

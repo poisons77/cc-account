@@ -113,6 +113,7 @@ const shownValue = (setting: Setting) =>
 const LIMIT_NAMES: [string, string][] = [
   ['seven_day.lateWithinSecs', 'within'],
   ['seven_day.lateAt', 'near reset'],
+  ['seven_day.lastAt', 'last hours'],
   ['seven_day', 'weekly'],
   ['five_hour', '5-hour'],
 ]

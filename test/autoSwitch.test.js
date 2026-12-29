@@ -271,9 +271,18 @@ test('a switch made by hand while an automatic one waits its turn wins', options
   assert.equal(live(), 'work@example.com');
 });
 
+test('in the last hours of its week the live account is left at 99%, not at its limit', options, () => {
+  const others = { home: [20, 5 * DAY], spare: [20, 2 * DAY] };
+  readings({ work: [98, 4 * 3600], ...others });
+  assert.equal(switchIfDue(paths, now), null);
+  readings({ work: [99, 4 * 3600], ...others });
+  assert.equal(switchIfDue(paths, now).from, 'work');
+  assert.notEqual(live(), 'work@example.com');
+});
+
 test('the return to the primary waits out its grace, and never undoes a choice made by hand', options, () => {
   rotation({ primary: 'work', fallback: 'home', buckets: { seven_day: 90 }, returnGraceSeconds: 300 });
-  readings({ work: [95, 500], home: [20, 5 * DAY] });
+  readings({ work: [99, 500], home: [20, 5 * DAY] });
   assert.equal(switchIfDue(paths, now).to, 'home');
   assert.equal(switchIfDue(paths, now + 600), null, 'its week restarted 100 seconds ago');
   assert.equal(switchIfDue(paths, now + 900).to, 'work');

@@ -4,10 +4,12 @@ Every release since 0.4.0 is also on [GitHub Releases](https://github.com/poison
 and every release on npm as [`cc-account`](https://www.npmjs.com/package/cc-account). The plugin
 carries the same version: `/plugin update cc-account` to get it.
 
-## Unreleased
+## 0.19.0 - 2026-12-29
 
 **Added**
 
+- In the last 5 hours before its weekly reset, every account is used up to 99%. `/cc-account config` changes that or turns
+  it off, for all accounts or for one.
 - Any agent or program connected over MCP gets what the status line shows, with `status`: every account's limits, the pace
   and when it runs out, and the warnings to show. It can follow `cc-account://status` to hear of a new warning.
 - Over MCP an agent can switch account, open the sign-in that renews a login, and read and change the settings.

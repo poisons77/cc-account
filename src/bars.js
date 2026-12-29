@@ -10,13 +10,17 @@ import { projectWall } from './statusline/burn.js';
 const DEFAULT_AT = 95;
 export const DEFAULT_LATE_WITHIN = 36 * 3600;
 export const DEFAULT_GRACE = 60;
+// What is left of a week in its last hours is lost at the reset, so every account is used further then.
+export const LAST_SECS = 5 * 3600;
+export const DEFAULT_LAST_AT = 99;
 
 // Two sources give the reset of one window within a moment of each other.
 const SAME_RESET_SECS = 60;
 
 /**
- * Every watched window as `{ key: { at, lateAt?, lateWithinSecs? } }`, from any of the shapes
- * the rotation accepts: `bucket`, a `buckets` list, or a `buckets` object of numbers or objects.
+ * Every watched window as `{ key: { at, lateAt?, lateWithinSecs?, lastAt? } }`, from any of the shapes
+ * the rotation accepts: `bucket`, a `buckets` list, or a `buckets` object of numbers or objects. `lastAt`
+ * is the weekly bar in the last `LAST_SECS`: `DEFAULT_LAST_AT` when left out, none when false.
  */
 export function windowsOf(rotation) {
   const at = typeof rotation?.at === 'number' ? rotation.at : DEFAULT_AT;
@@ -33,7 +37,7 @@ export function windowsOf(rotation) {
   return { [rotation?.bucket ?? 'five_hour']: { at } };
 }
 
-/** One account's own bars from `perAccount`, as `{ key: { at?, lateAt?, lateWithinSecs? } }`. */
+/** One account's own bars from `perAccount`, as `{ key: { at?, lateAt?, lateWithinSecs?, lastAt? } }`. */
 export function overridesOf(rotation, name) {
   const own = rotation?.perAccount?.[name];
   if (!own || typeof own !== 'object') return {};
@@ -72,8 +76,11 @@ export const inRotation = (rotation, name) => {
 export function barOf(rotation, name, key) {
   const shared = rotation && windowsOf(rotation)[key];
   if (!shared) return () => 100;
-  const { at, lateAt, lateWithinSecs = DEFAULT_LATE_WITHIN } = { ...shared, ...overridesOf(rotation, name)[key] };
-  return (secsLeft) => (lateAt !== undefined && secsLeft <= lateWithinSecs ? Math.max(at, lateAt) : at);
+  const { at, lateAt, lateWithinSecs = DEFAULT_LATE_WITHIN, lastAt = DEFAULT_LAST_AT } = { ...shared, ...overridesOf(rotation, name)[key] };
+  // A bar set to false is none, and never lowers another.
+  const late = lateAt === undefined ? at : Math.max(at, lateAt);
+  const last = key === 'seven_day' ? Math.max(at, lastAt) : at;
+  return (secsLeft) => Math.max(secsLeft <= lateWithinSecs ? late : at, secsLeft <= LAST_SECS ? last : at);
 }
 
 /**

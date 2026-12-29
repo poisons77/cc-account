@@ -152,7 +152,7 @@ test('each account in the rotation gets its own limit rows, following every acco
   const rows = describeSettings(paths).filter((setting) => setting.scope === 'work');
   assert.deepEqual(
     rows.map((setting) => setting.key),
-    ['limits.work.five_hour', 'limits.work.seven_day', 'limits.work.seven_day.lateAt', 'limits.work.seven_day.lateWithinSecs'],
+    ['limits.work.five_hour', 'limits.work.seven_day', 'limits.work.seven_day.lateAt', 'limits.work.seven_day.lateWithinSecs', 'limits.work.seven_day.lastAt'],
   );
   assert.ok(rows.every((setting) => setting.value === 'same'));
   assert.equal(rows[1].options[0].label, 'as all accounts (90%)');
@@ -182,6 +182,28 @@ test('an account drops the late bar alone, or keeps its own when the shared one 
   applySetting(paths, 'limits.personal.seven_day.lateAt', '99');
   applySetting(paths, 'seven_day.lateAt', 'off');
   assert.deepEqual(rotation().perAccount.personal, { seven_day: { lateAt: 99, lateWithinSecs: 172800 } });
+  assert.equal(rotation().buckets.seven_day, 90);
+});
+
+test('the limit of the last hours is 99% until changed, for all or for one', needsFileBackend, () => {
+  saveAll('work', 'personal');
+  writeRule({ rotation: { accounts: ['work', 'personal'], buckets: { seven_day: 90 } } });
+  const row = (key) => describeSettings(paths).find((setting) => setting.key === key);
+  assert.equal(value('seven_day.lastAt'), '99');
+  assert.match(row('seven_day.lastAt').label, /last 5h of the week/);
+  assert.equal(value('limits.work.seven_day.lastAt'), 'same');
+
+  applySetting(paths, 'seven_day.lastAt', 'off');
+  assert.deepEqual([rotation().buckets.seven_day, value('seven_day.lastAt')], [{ at: 90, lastAt: false }, 'off']);
+  assert.equal(row('limits.work.seven_day.lastAt').options[0].label, 'as all accounts (off)');
+  applySetting(paths, 'limits.work.seven_day.lastAt', '97');
+  assert.deepEqual([rotation().perAccount, value('limits.work.seven_day.lastAt')], [{ work: { seven_day: { lastAt: 97 } } }, '97']);
+  applySetting(paths, 'limits.work.seven_day.lastAt', 'off');
+  assert.equal(value('limits.work.seven_day.lastAt'), 'off');
+
+  applySetting(paths, 'limits.work.seven_day.lastAt', 'same');
+  applySetting(paths, 'seven_day.lastAt', '99');
+  assert.equal('perAccount' in rotation(), false);
   assert.equal(rotation().buckets.seven_day, 90);
 });
 

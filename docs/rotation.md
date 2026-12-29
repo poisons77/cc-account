@@ -70,6 +70,10 @@ A bucket takes a plain percentage, or `{ "at", "lateAt", "lateWithinSecs" }` to 
 reset nears: percent abandoned early in a weekly window is gone for days, while the same percent
 just before a refill is nearly worthless.
 
+In the last 5 hours of its week every account may be used up to 99%, whatever its other limits: what is
+left then is lost at the reset. `"lastAt"` in the `seven_day` bucket changes that percentage and `false`
+turns it off, for every account or, under `perAccount`, for one.
+
 One account can have limits of its own: in `/cc-account config`, open that account under
 **Limits** and pick its bars. Each one reads "as all accounts" until changed, and picking that again
 returns it to the shared value. Every other account keeps following the shared limits. In the config file

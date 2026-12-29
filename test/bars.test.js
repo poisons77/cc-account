@@ -16,10 +16,10 @@ test('watched windows accept every config shape', () => {
 });
 
 test("an account's own bar wins, and a shared late bar still applies near the reset", () => {
-  const rotation = { accounts: ['a', 'b'], buckets: { seven_day: { at: 90, lateAt: 95, lateWithinSecs: 100 } }, perAccount: { a: { seven_day: 85 } } };
-  assert.equal(barOf(rotation, 'a', 'seven_day')(1000), 85);
-  assert.equal(barOf(rotation, 'a', 'seven_day')(50), 95);
-  assert.equal(barOf(rotation, 'b', 'seven_day')(1000), 90);
+  const rotation = { accounts: ['a', 'b'], buckets: { seven_day: { at: 90, lateAt: 95, lateWithinSecs: DAY } }, perAccount: { a: { seven_day: 85 } } };
+  assert.equal(barOf(rotation, 'a', 'seven_day')(DAY + 1), 85);
+  assert.equal(barOf(rotation, 'a', 'seven_day')(DAY), 95);
+  assert.equal(barOf(rotation, 'b', 'seven_day')(DAY + 1), 90);
   assert.equal(barOf(rotation, 'b', 'five_hour')(50), 100);
   assert.equal(barOf(undefined, 'b', 'seven_day')(50), 100);
   assert.equal(inRotation(rotation, 'c'), false);
@@ -27,8 +27,21 @@ test("an account's own bar wins, and a shared late bar still applies near the re
 });
 
 test('an account can have no late bar of its own', () => {
-  const rotation = { accounts: ['a', 'b'], buckets: { seven_day: { at: 90, lateAt: 95, lateWithinSecs: 100 } }, perAccount: { a: { seven_day: { lateAt: false } } } };
-  assert.equal(barOf(rotation, 'a', 'seven_day')(50), 90);
+  const rotation = { accounts: ['a', 'b'], buckets: { seven_day: { at: 90, lateAt: 95, lateWithinSecs: DAY } }, perAccount: { a: { seven_day: { lateAt: false } } } };
+  assert.equal(barOf(rotation, 'a', 'seven_day')(DAY), 90);
+});
+
+test('in the last five hours of its week every account goes to 99%, unless the settings say otherwise', () => {
+  const last = 5 * 3600;
+  const bar = (seven_day, own) => barOf({ accounts: ['a', 'b'], buckets: { five_hour: 90, seven_day }, perAccount: { a: own ?? {} } }, 'a', 'seven_day');
+  assert.deepEqual([last + 1, last, 0].map(bar(90)), [90, 99, 99]);
+  assert.equal(bar({ at: 90, lateAt: 95, lateWithinSecs: DAY }, { seven_day: 85 })(last), 99, 'its own limit is for the rest of the week');
+  assert.equal(bar({ at: 90, lastAt: 97 })(last), 97);
+  assert.equal(bar({ at: 90, lateAt: 95, lateWithinSecs: DAY, lastAt: false })(last), 95);
+  assert.equal(bar(90, { seven_day: { lastAt: false } })(last), 90);
+  assert.equal(bar({ at: 90, lastAt: false }, { seven_day: { lastAt: 98 } })(last), 98);
+  assert.equal(bar({ at: 90, lateAt: 100, lateWithinSecs: DAY })(last), 100, 'never lower than what was set');
+  assert.equal(barOf({ buckets: { five_hour: 90 } }, 'a', 'five_hour')(60), 90, 'the 5-hour limit stays');
 });
 
 test('each window is judged by its own bar, and one already reset by none', () => {

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 
 import { listAccounts, setBrowser } from './accounts.js';
-import { DEFAULT_GRACE, DEFAULT_LATE_WITHIN, membersOf, modeOf, overridesOf, windowsOf } from './bars.js';
+import { DEFAULT_GRACE, DEFAULT_LAST_AT, DEFAULT_LATE_WITHIN, LAST_SECS, membersOf, modeOf, overridesOf, windowsOf } from './bars.js';
 import { readJsonOr, writeJsonAtomic } from './jsonFile.js';
 import { resetEmail, setResetEmail } from './resetMail.js';
 import { editRotation, readLineConfig, withoutLimits } from './rotationConfig.js';
@@ -90,6 +90,10 @@ const ALL = 'all';
 const SAME = 'same';
 const same = (shared) => ({ value: SAME, label: `as all accounts (${shared})` });
 
+/** The weekly bar of the last hours as a setting's value, and as the person reads it. */
+const lastValue = ({ lastAt = DEFAULT_LAST_AT }) => (lastAt === false ? 'off' : String(lastAt));
+const lastLabel = (weekly) => (weekly.lastAt === false ? 'off' : `${lastValue(weekly)}%`);
+
 /**
  * One account's own limits. Each row reads `same` until the account sets that field itself, and
  * picking `same` again drops the field, so the account follows the shared value once more.
@@ -144,8 +148,21 @@ function accountLimits(rotation, windows, name) {
       }),
   });
 
+  const last = {
+    key: `limits.${name}.seven_day.lastAt`,
+    label: `  In the last ${spanLabel(LAST_SECS)} of its week, '${name}' switches at`,
+    scope: name,
+    options: [same(lastLabel(sharedWeekly)), OFF, ...percents(LATE_BARS)],
+    get: () => (ownWeekly.lastAt === undefined ? SAME : lastValue(ownWeekly)),
+    set: (block, value) =>
+      editOverride(block, name, 'seven_day', (spec) => {
+        if (value === SAME) delete spec.lastAt;
+        else spec.lastAt = value === 'off' ? false : Number(value);
+      }),
+  };
+
   const lateAt = ownWeekly.lateAt === undefined ? sharedLate : ownWeekly.lateAt;
-  if (typeof lateAt !== 'number') return rows;
+  if (typeof lateAt !== 'number') return [...rows, last];
   const sharedWithin = sharedWeekly.lateWithinSecs;
   rows.push({
     key: `limits.${name}.seven_day.lateWithinSecs`,
@@ -155,7 +172,7 @@ function accountLimits(rotation, windows, name) {
     options: [...(sharedWithin === undefined ? [] : [same(spanLabel(sharedWithin))]), ...spans(NEAR_SPANS)],
     ...field('seven_day', 'lateWithinSecs'),
   });
-  return rows;
+  return [...rows, last];
 }
 
 /** One rotation setting: how it reads from the block, and the block a picked value makes. */
@@ -322,6 +339,21 @@ function rotationSettings(rotation, names) {
         ...lateKey('lateWithinSecs', String(DEFAULT_LATE_WITHIN)),
       });
     }
+    settings.push({
+      key: 'seven_day.lastAt',
+      label: `  In the last ${spanLabel(LAST_SECS)} of the week, switch at`,
+      scope: ALL,
+      options: [OFF, ...percents(LATE_BARS)],
+      get: () => lastValue(weekly),
+      set: (block, value) => {
+        const next = windowsOf(block);
+        if (!next.seven_day) throw new Error('Watch the weekly window first.');
+        const { lastAt, ...spec } = next.seven_day;
+        // The default is left out, so the file holds only what the person chose.
+        if (value !== String(DEFAULT_LAST_AT)) spec.lastAt = value === 'off' ? false : Number(value);
+        return withWindows(block, { ...next, seven_day: spec });
+      },
+    });
   }
 
   for (const name of membersOf(rotation, mode)) settings.push(...accountLimits(rotation, windows, name));
