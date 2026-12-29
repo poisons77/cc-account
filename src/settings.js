@@ -5,6 +5,7 @@ import { DEFAULT_GRACE, DEFAULT_LAST_AT, DEFAULT_LATE_WITHIN, LAST_SECS, members
 import { readJsonOr, writeJsonAtomic } from './jsonFile.js';
 import { resetEmail, setResetEmail } from './resetMail.js';
 import { editRotation, readLineConfig, withoutLimits } from './rotationConfig.js';
+import { setUpdateMode, updateMode } from './updates.js';
 
 /**
  * Every setting `/cc-account config` shows, described once so the menu pane, `cc-account config`
@@ -441,6 +442,17 @@ function ownSettings(paths) {
       placeholder: 'nobody',
       get: () => resetEmail(paths) ?? '',
       apply: (value) => setResetEmail(paths, value.trim()),
+    },
+    {
+      key: 'updates',
+      label: 'New versions of cc-account',
+      options: [
+        { value: 'auto', label: 'install by themselves' },
+        { value: 'ask', label: 'ask me' },
+        OFF,
+      ],
+      get: () => updateMode(paths),
+      apply: (value) => setUpdateMode(paths, value),
     },
   ];
 }

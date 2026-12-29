@@ -98,7 +98,7 @@ const TOOLS = [
 const INSTRUCTIONS =
   "cc-account looks after the person's AI accounts on this computer and moves Claude Code to the next account when one is " +
   'used up. Use `status` when they ask about limits, quota or accounts, and before long work. Use `switch_account`, ' +
-  '`renew_login` and `change_setting` when they ask for it. `fuel` and the tools that take, renew and give back an account ' +
+  '`renew_login`, `change_setting` and `update` when they ask for it. `fuel` and the tools that take, renew and give back an account ' +
   'are for programs that start agents themselves.';
 
 /**
@@ -108,7 +108,7 @@ const INSTRUCTIONS =
 function instructionsFor(paths, client) {
   const parts = [INSTRUCTIONS];
   try {
-    const warnings = warningsOf(paths).filter(({ level }) => level !== 'info');
+    const warnings = warningsOf(paths).filter(({ kind, level }) => level !== 'info' || kind === 'update');
     if (warnings.length > 0) parts.push(`Tell the person in your first reply:\n${warnings.map((warning) => `- ${warning.text}`).join('\n')}`);
     const connectors = client === 'claude-code' ? connectorsContext(paths) : null;
     if (connectors) parts.push(connectors);

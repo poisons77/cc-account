@@ -22,6 +22,7 @@ import { confinedTo } from './paths.js';
 import { readUsage, refreshUsage } from './usage.js';
 import { takeStock } from './outlook.js';
 import { ago, alertTexts, canRenew, expiryLabel, expiryNotice, expiryWarning, forecastLine, holdText, limitName, questionText } from './texts.js';
+import { update, updateMode } from './updates.js';
 import { minuteRound } from './upkeep.js';
 import { when } from './when.js';
 import {
@@ -63,6 +64,8 @@ const HELP = `cc-account - switch the active Claude Code account.
 
   setup           Connect cc-account to Claude Code, Codex and Antigravity, those that are on this
                   computer, and give Claude Code the status line. --remove takes it all out again.
+  update          Install the newest version now. New versions are looked for by themselves; the setting
+                  \`updates\` says whether they are installed (auto), asked about (ask) or left alone (off).
   add [name]      Sign a new account in through a private browser window and save it.
                   The live account stays logged in. Name defaults to the email local part.
   save [name]     Snapshot the logged-in account. Name defaults to the email local part.
@@ -541,6 +544,15 @@ try {
     const done = setUp(paths, { remove });
     reportSetup(done, remove);
     if (done.agents.some(({ problem }) => problem)) process.exitCode = 1;
+    break;
+  }
+
+  case 'update': {
+    // `--auto` is the look every few hours: it installs only when the person chose that.
+    const auto = flags.has('--auto');
+    const { installed, previous } = update(paths, { install: !auto || updateMode(paths) === 'auto', asked: !auto });
+    if (previous) console.log(`cc-account is now ${installed}; it was ${previous}. Agents that are open take it when they start again.`);
+    else console.log(`cc-account ${installed} is ${auto ? 'in use' : 'the newest version'}.`);
     break;
   }
 

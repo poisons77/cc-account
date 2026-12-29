@@ -114,12 +114,22 @@ It calls `cc-account` on `PATH`, so it needs the npm install rather than the plu
 
 ## Updating
 
-The npm install:
+The npm install looks for a new version a few times a day, through npm, while an agent uses it. By default your agent
+tells you and asks. To have new versions installed by themselves:
 
 ```console
-npm install -g cc-account@latest
-npm ls -g cc-account
+cc-account config set updates auto
 ```
+
+It waits until a version is a day old, installs it, starts it once, and goes back to the version before it if the new one
+does not answer. Your agent then says "cc-account is now X". `updates off` looks for nothing. To install the newest at
+once, ask your agent, or:
+
+```console
+cc-account update
+```
+
+Agents that are open keep the version they started with until you open them again.
 
 The plugin, from inside Claude Code:
 
@@ -379,6 +389,7 @@ For an agent, on behalf of its person:
 | `switch_account` | Moves Claude Code to a named account, or to the one that loses its quota first. |
 | `renew_login` | Opens the browser to sign an account in again. `status` says in `renewal` how it went. |
 | `settings`, `change_setting` | The settings of `/cc-account config`, read and changed. The browser that signs an account in is a command, so it is set in a terminal only. |
+| `update` | Installs the newest cc-account. |
 
 For a program that runs agents itself:
 
@@ -400,6 +411,7 @@ resume it with `claude -p --resume <id> --allow-account-switch`.
 | Command | Effect |
 |---|---|
 | `setup [--remove]` | Connect cc-account to Claude Code, Codex and Antigravity over MCP, those that are on this computer, and give Claude Code the status line. `--remove` takes it all out again. |
+| `update` | Install the newest version now, and go back to the one before it if the new one does not start. |
 | `add [name]` | Sign a new account in through a private browser window and save it, leaving the live account logged in. Name defaults to the email local part. |
 | `save [name]` | Snapshot the logged-in account. Name defaults to the email local part. |
 | `remove <name>` | Delete a snapshot. The live account cannot be removed. |

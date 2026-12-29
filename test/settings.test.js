@@ -43,7 +43,7 @@ const value = (key) => describeSettings(paths).find((setting) => setting.key ===
 const keys = () => describeSettings(paths).map((setting) => setting.key);
 
 test('with no settings file, rotation reads as off and only the switch is offered', () => {
-  assert.deepEqual(keys(), ['mode', 'sessionNotices', 'resetEmail']);
+  assert.deepEqual(keys(), ['mode', 'sessionNotices', 'resetEmail', 'updates']);
   assert.equal(value('mode'), 'off');
 });
 

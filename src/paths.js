@@ -63,6 +63,11 @@ export function resolvePaths(
     lineState: path.join(path.dirname(lineConfig), 'rotation-state.json'),
     // Where cc-pace keeps the same files, copied once (src/adoptPace.js); null with a config of its own.
     paceDir: env.CC_ACCOUNT_CONFIG ? null : env.CC_PACE_CONFIG ? path.dirname(env.CC_PACE_CONFIG) : path.join(xdg, 'cc-pace'),
+    // Which version npm has and which was put in last, and when a session last had it looked up.
+    updateState: path.join(store, 'updates.json'),
+    updateTried: path.join(store, '.update-tried'),
+    // `auto`, `ask` or `off` here goes before the setting.
+    updates: env.CC_ACCOUNT_UPDATES ?? null,
     // Regenerable caches. A stale one reports the previous account.
     authCaches: [
       path.join(configDir, 'daemon-auth-status.json'),

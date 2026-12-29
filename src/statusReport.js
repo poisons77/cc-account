@@ -3,6 +3,7 @@ import { alerts } from './alerts.js';
 import { fuelReport } from './fuelReport.js';
 import { rotationOutlook } from './rotationConfig.js';
 import { alertTexts, forecastLine, limitName, questionReason } from './texts.js';
+import { updateNews } from './updates.js';
 import { when } from './when.js';
 
 /**
@@ -60,6 +61,7 @@ function agentAccount({ name, windows = [], allowed, freeResets, readAt, problem
  */
 export function warningsOf(paths, now = Math.floor(Date.now() / 1000)) {
   const { question, hold, logins, offers, moved } = alertTexts(alerts(paths, now * 1000));
+  const news = updateNews(paths, now * 1000);
   return [
     ...(question ? [{ kind: 'question', level: 'urgent', account: question.name, text: `${questionReason(question, now)} Ask the person which account to use.` }] : []),
     ...(hold ? [{ kind: 'no-quota', level: 'urgent', account: null, text: hold.text }] : []),
@@ -68,6 +70,7 @@ export function warningsOf(paths, now = Math.floor(Date.now() / 1000)) {
       .sort((a, b) => (b.level === 'urgent') - (a.level === 'urgent')),
     ...offers.map(({ account, text }) => ({ kind: 'free-reset', level: 'warn', account, text })),
     ...(moved ? [{ kind: 'switched', level: 'info', account: moved.to, text: moved.text }] : []),
+    ...(news ? [{ kind: 'update', level: 'info', account: null, text: news }] : []),
   ];
 }
 

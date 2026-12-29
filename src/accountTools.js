@@ -72,6 +72,15 @@ export const ACCOUNT_TOOLS = [
     outputSchema: object({ key: { type: 'string' }, value: NULLABLE_TEXT }, ['key', 'value']),
     annotations: { idempotentHint: true },
   },
+  {
+    name: 'update',
+    description:
+      'Install the newest cc-account now, when the person asks for it or agrees. It takes up to a minute. Agents that are open keep the ' +
+      'version they started with until they are opened again.',
+    inputSchema: object({}),
+    outputSchema: object({ text: { type: 'string' } }, ['text']),
+    annotations: { destructiveHint: false, idempotentHint: true },
+  },
 ];
 
 // A browser setting is a command this computer runs at the next sign-in: only a person sets one, in a terminal.
@@ -126,5 +135,16 @@ export function accountHandlers({ run = runCli } = {}) {
       applySetting(paths, key, value);
       return { key, value: settingsFor(paths).find((setting) => setting.key === key)?.value ?? null };
     },
+    update: () =>
+      new Promise((resolve, reject) => {
+        const child = run(['update']);
+        const said = { stdout: '', stderr: '' };
+        for (const stream of ['stdout', 'stderr']) child[stream].on('data', (chunk) => (said[stream] += chunk));
+        child.on('error', reject);
+        child.on('close', (code) => {
+          if (code === 0) resolve({ text: said.stdout.trim() });
+          else reject(new Error(said.stderr.trim() || 'The update did not finish.'));
+        });
+      }),
   };
 }
